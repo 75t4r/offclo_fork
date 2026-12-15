@@ -70,7 +70,7 @@ npm install
 
 ### 2. Download the assets
 
-Download the asset archive (`offclo-assets.7z`, about 11 GB; ~16 GB extracted) from Google Drive: *([[Link](https://drive.google.com/file/d/1T3qWctQlnL2qTuodxuXaXUAiPod9t5B5/view?usp=sharing)])*
+Download the asset archive (`offclo-assets.7z`, about 11 GB; ~16 GB extracted) from Google Drive: *([[Link](https://drive.google.com/file/d/1T3qWctQlnL2qTuodxuXaXUAiPod9t5B5/view?usp=sharing)])*  
 Permissions for the file have been updated so that anyone can download it.
 
 You need [7-Zip](https://www.7-zip.org/), or another tool that opens `.7z` files, to extract it.
