@@ -376,7 +376,10 @@ def main(argv):
     if old and old != guid and old not in [v for s in m.values() for v in s.values()] and os.path.exists(os.path.join(FILES, old + '.zip')):
         os.remove(os.path.join(FILES, old + '.zip'))
     print('作りました: files/%s.zip(%s、元 %s)' % (guid, lang, src))
-    print('使うには、data/config.json に "language": "%s" を書く(日本語に戻すには "ja" か、項目を消す)' % lang)
+    print('使うには、data/config.json の "language" を "%s" にする(日本語に戻すには "ja") / To use it, set "language" in data/config.json to "%s" ("ja" for Japanese)' % (lang, lang))
+    # Also re-export the CSVs the admin viewer uses for display (data/master_csv_<lang>/)
+    import export_lang_csv
+    export_lang_csv.export(lang)
     return 0
 
 

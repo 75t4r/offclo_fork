@@ -8,8 +8,9 @@ const app = express();
 const http = require('http');
 // Asset locations ("assets" in data/config.json. lib/paths.js)
 const paths = require('./lib/paths');
+const config = require('./lib/config'); // data/config.json (read at startup, re-read when rewritten)
+const { L } = require('./lib/lang'); // language of console text (English when "language" in config is "en")
 {
-    const { L } = require('./lib/lang');
     for (const [name, dir] of [['public', paths.PUBLIC], ['masterZip', paths.MASTER_ZIP], ['masterCsv', paths.MASTER_CSV]]) {
         console.log(L('アセット', 'Assets') + ` ${name}:`, dir, fs.existsSync(dir) ? '' : L('(見つかりません)', '(not found)'));
     }
@@ -105,6 +106,8 @@ const isGzipFile = (file) => {
         return false;
     }
 };
+// With "language": "en", look for assets with English UI text first (lib/lang_assets.js)
+app.use(require('./lib/lang_assets').middleware);
 app.use((req, res, next) => {
     if ((req.method !== 'GET' && req.method !== 'HEAD') || !/^\/(pcg|pcr)\//.test(req.path)) return next();
     // Builds (Build/) and files with the .gz extension are handled as before
@@ -191,15 +194,10 @@ if (path.resolve(paths.PUBLIC) !== path.resolve(paths.REPO_PUBLIC)) app.use(expr
 app.use('/pcg', express.static(path.join(paths.PUBLIC, 'pcr')));
 
 
+// Title screen (background, BGM, logo size). Set with title in data/config.json (the admin page's presets; title() in lib/config.js)
 app.get('/v1/title/get_title_info', (req, res) => {
-    const titleInfo = {
-        result: {
-            background_prefab_name: "mo_title_fiveanniversary_01",
-            bgm_resource_id: "bgm_page_0041",
-            logo_scale: 0.65
-        }
-    };
-    res.json(titleInfo);
+    const t = config.title();
+    res.json({ result: { background_prefab_name: t.background, bgm_resource_id: t.bgm, logo_scale: Number(t.logoScale) || 1 } });
 });
 
 app.get('/v1/ping', (req, res) => {
@@ -211,7 +209,7 @@ app.get('/v1/ping', (req, res) => {
 
 app.get('/v1/master_data/get_version', (req, res) => {
     const titleInfo = {
-        result: {"MasterDataVersionGuid": CURRENT_MASTER_GUID}
+        result: {"MasterDataVersionGuid": currentMasterGuid()}
     };
     res.json(titleInfo);
 });
@@ -219,15 +217,32 @@ app.get('/v1/master_data/get_version', (req, res) => {
 // Master data zip: /<MasterDataVersionGuid>.zip
 // (/.zip, requested with an empty GUID, also returns the current version's zip)
 const BASE_MASTER_GUID = "bc7b8e3c-061c-4342-9c53-29eface791f0";
-// If data/config.json has masterGuid, serve that zip (rewritten master data made by tools/add_event_story_groups.py). Otherwise the base one
-let CURRENT_MASTER_GUID = BASE_MASTER_GUID;
-try {
-    const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'config.json'), 'utf8'));
-    if (/^[0-9a-f-]{36}$/i.test(cfg.masterGuid || '') && fs.existsSync(path.join(paths.MASTER_ZIP, cfg.masterGuid + '.zip'))) CURRENT_MASTER_GUID = cfg.masterGuid;
-} catch (e) { /* without the setting, the base one */ }
-console.log('マスターデータ:', CURRENT_MASTER_GUID, CURRENT_MASTER_GUID === BASE_MASTER_GUID ? '' : '(書き換え版)');
+// Source (Japanese) master: the zip named by masterGuid in data/config.json if any (rewritten master data made by tools/add_event_story_groups.py). Otherwise the base one
+// Served master: when language in data/config.json is not ja and data/lang_masters.json has a zip in that language for the source GUID (made by tools/build_lang_master.py), that one
+// Both read the settings on every request (rewriting config.json takes effect without a restart; the admin page's language switch relies on this)
+const masterZipExists = (g) => /^[0-9a-f-]{36}$/i.test(g || '') && fs.existsSync(path.join(paths.MASTER_ZIP, g + '.zip'));
+function sourceMasterGuid() {
+    const g = config.get('masterGuid');
+    return masterZipExists(g) ? g : BASE_MASTER_GUID;
+}
+function currentMasterGuid() {
+    const src = sourceMasterGuid();
+    const lang = String(config.get('language') || 'ja');
+    if (lang === 'ja') return src;
+    try {
+        const g = (JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'lang_masters.json'), 'utf8'))[src] || {})[lang];
+        if (masterZipExists(g)) return g;
+    } catch (e) { /* no master for that language: the source one */ }
+    return src;
+}
+app.locals.sourceMasterGuid = sourceMasterGuid; // used by the admin page (language switch)
+app.locals.currentMasterGuid = currentMasterGuid;
+{
+    const cur = currentMasterGuid(), src = sourceMasterGuid();
+    console.log(L('マスターデータ:', 'Master data:'), cur, src === BASE_MASTER_GUID ? '' : L('(書き換え版)', '(modified)'), cur !== src ? L('(言語別: ', '(language: ') + config.get('language') + ')' : '');
+}
 app.get(['/.zip', '/:zip_id.zip'], (req, res) => {
-    const zipId = req.params.zip_id || CURRENT_MASTER_GUID;
+    const zipId = req.params.zip_id || currentMasterGuid();
     if (!/^[0-9a-f-]{36}$/i.test(zipId)) {
         return res.status(404).json({ error: 'ZIP file not found' });
     }
@@ -945,6 +960,24 @@ app.all('/v1/chat/rooms', (req, res) => {
     res.type('application/json').send(fs.readFileSync(path.join(__dirname, 'data', 'chat_rooms.json')));
 });
 
+// Account link (the menu's "Account Link" / "Issue Account Code" in the English version). A 404 sends the game back to the title, so return the minimum
+//   exist_id   : the issued link code (GetAccountLinkCodeWithPlayerIdApi; response is TemporaryAccountLinkCode). Empty if none
+//   create_code: issue a link code (PostCreateLinkCodeApi; same shape). Local only, so the code is a dummy and expires in 7 days
+// Taking over (entering the code on another device: exist_code / account_link etc.) is not implemented, as this is a single-player server
+let accountLinkCode = null;
+const jstText = (ms) => new Date(ms + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+app.all('/v1/account_link_auth/exist_id', (req, res) => {
+    res.json({ result: accountLinkCode || { account_link_code: '', expiration_date: '' } });
+});
+app.all('/v1/account_link_auth/create_code', (req, res) => {
+    accountLinkCode = { account_link_code: '0000000000', expiration_date: jstText(Date.now() + 7 * 24 * 3600 * 1000) };
+    res.json({ result: accountLinkCode });
+});
+// Another version of the news / how-to-play / library page (the game sometimes opens contents/tab_contents2.html). Return the same page
+app.get('/contents/tab_contents2.html', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'contents', 'tab_contents.html'));
+});
+
 app.all('/v1/contents_release_tutorial/read', (req, res) => {
     const titleInfo = {
 		"result":[{"result":{"success":true}}]
@@ -1176,15 +1209,15 @@ https.createServer(options, app).listen(...(LAN ? [443] : [443, '127.0.0.1']), (
     const names = ['front', 'misc', 'asset', 'pcr', 'pcg', 'winr', 'tellme', 'master', 'notification'].map((n) => n + '.legend-clover.net');
     const base = 'https://front.legend-clover.net';
     console.log('');
-    console.log('  アクセス URL(hosts で、下のホスト名を 127.0.0.1 に向けておく)');
-    console.log(`    ゲーム起動        ${base}/ifr.html`);
-    console.log(`    管理              ${base}/admin        (このPCからだけ)`);
-    console.log(`    キャラビューア    ${base}/admin/viewer  (立ち絵・SDイラスト)`);
-    console.log('    hosts の指定が無いときは、https://127.0.0.1/ifr.html などでも開ける(証明書の警告は、無視)');
+    console.log(L('  アクセス URL(hosts で、下のホスト名を 127.0.0.1 に向けておく)', '  Access URLs (point the host names below to 127.0.0.1 in hosts)'));
+    console.log(L(`    ゲーム起動        ${base}/ifr.html`, `    Game              ${base}/ifr.html`));
+    console.log(L(`    管理              ${base}/admin        (このPCからだけ)`, `    Admin             ${base}/admin        (this PC only)`));
+    console.log(L(`    キャラビューア    ${base}/admin/viewer  (立ち絵・SDイラスト)`, `    Character viewer  ${base}/admin/viewer  (character art, SD sprites)`));
+    console.log(L('    hosts の指定が無いときは、https://127.0.0.1/ifr.html などでも開ける(証明書の警告は、無視)', '    Without the hosts entries, https://127.0.0.1/ifr.html etc. also work (ignore the certificate warning)'));
     console.log(`    hosts: 127.0.0.1 ${names.join(' ')}`);
     console.log(LAN
-        ? '    LAN: 有効(同じネットワークのスマホなどからも接続できる)。スマホの設定は tools\\android_hosts.txt を参照'
-        : '    LAN: 無効(このPCからだけ)。スマホから遊ぶときは data/config.json に "lan": true を書いて再起動(tools\\android_hosts.txt を参照)');
+        ? L('    LAN: 有効(同じネットワークのスマホなどからも接続できる)。スマホの設定は tools\\android_hosts.txt を参照', '    LAN: on (phones etc. on the same network can connect). For phone setup see tools\\android_hosts.txt')
+        : L('    LAN: 無効(このPCからだけ)。スマホから遊ぶときは data/config.json に "lan": true を書いて再起動(tools\\android_hosts.txt を参照)', '    LAN: off (this PC only). To play from a phone, add "lan": true to data/config.json and restart (see tools\\android_hosts.txt)'));
     console.log('');
 }).on('error', (err) => {
     if (err.code === 'EACCES') {

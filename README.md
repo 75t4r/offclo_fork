@@ -6,6 +6,7 @@ It answers the game client's API calls locally, so you can keep playing on your 
 - **Offline mode only.** There is no account system, and the game never connects to the official servers.
 - **Social features are disabled:** friends, world chat and guilds.
 - Game assets are **not** included in this repository (see [Installation](#installation)).
+- **To play in English**, download the additional [English UI pack](#english-ui-pack-optional) as well. Without it, the game text is in English but the title logo, menus and story scenes stay in Japanese.
 
 > This is an unofficial fan project. It is not affiliated with, endorsed by, or connected to the developers or publishers.
 
@@ -99,7 +100,7 @@ offclo/
 
 **Keeping the assets somewhere else.** To store the assets in another folder or on another drive:
 
-1. Copy `data/config.example.json` to `data/config.json`.
+1. Open `data/config.json`.
 2. Edit its `"assets"` section. Relative paths start from the server folder; absolute paths work too.
 3. Restart the server.
 
@@ -120,6 +121,29 @@ offclo/
 | `pcResource` | PC client assets (only needed for the PC client) | `legeclox_cl/legeclox_cl_Data/resource` |
 
 When the server starts, it prints the folder it uses for each asset type, and marks any folder it cannot find.
+
+#### English UI pack (optional)
+
+To play in English, download this additional asset data as well.
+The main archive already includes English master data, so character names, skills, items and quest text are in English.
+The title logo, menus, buttons and story scenes stay in Japanese unless you also install the English UI pack.
+
+Download `offclo-en-assets.7z` (about 470 MB; 1.2 GB extracted) from Google Drive: *(link coming soon)*
+Extract it **at the `offclo` folder**, the same way as the main archive. It adds `data/en_assets/out/`:
+
+```
+offclo/
+└─ data/
+    └─ en_assets/
+        └─ out/          ← English UI pack
+            ├─ pcg.fileInfo, pcr.fileInfo, winr.fileInfo
+            ├─ web/      ← browser client
+            ├─ winr/     ← PC client
+            └─ server/
+```
+
+The server uses the pack while `"language"` in `data/config.json` is `"en"`, the default. With `"ja"`, it serves the original Japanese files.
+After installing the pack or switching the language, reload the game. If the old screens still show, clear the browser cache.
 
 ### 3. Edit the hosts file
 
@@ -207,9 +231,29 @@ To stop the server, close the window or press `Ctrl+C`.
 | Admin page | `https://front.legend-clover.net/admin` (only from the same PC). Add all characters, set affection, add items, change the title screen. |
 | Character viewer | `https://front.legend-clover.net/admin/viewer`. Shows standing art and SD art with animations. Needs Python and UnityPy. |
 | Start over | Stop the server and delete `data/state/`. |
-| Settings | `data/config.json` (copy it from `data/config.example.json`). Restart the server after changing `assets`. |
+| Settings | `data/config.json`. See [Settings](#settings) below. |
 | Port 443 in use | Another program, such as IIS or Skype, is using port 443. Stop it first. |
 | Certificate warning in the browser | Make sure `ca.crt` is in **Trusted Root Certification Authorities**, then restart the browser. |
+
+### Settings
+
+Settings are in `data/config.json`. Edit it with a text editor. Most changes take effect without restarting the server.
+
+| Key | What it does |
+|---|---|
+| `language` | `"en"` (default) or `"ja"`. Sets the language of the game text (English master data), the admin page, the character viewer and the server console. The title logo and menus switch too if the [English UI pack](#english-ui-pack-optional) is installed. You can also switch it on the admin page. Restart the game from the title screen afterwards. |
+| `title` | The title screen. Pick a preset on the admin page, or write `"preset"` (an id from `data/title_presets.json`). `"background"`, `"bgm"` and `"logoScale"` override single items of the preset. Reopen the title screen in the game to see the change. |
+| `lan` | `true` lets other devices on your network connect. Restart the server after changing it. See below. |
+| `assets` | Where the assets are. Restart the server after changing it. See [Keeping the assets somewhere else](#2-download-the-assets). |
+
+```json
+{
+  "language": "en",
+  "title": {
+    "preset": "title_fiveanniversary_01"
+  }
+}
+```
 
 ### Playing from a phone on the same network
 

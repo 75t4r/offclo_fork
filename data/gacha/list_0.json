@@ -1,1 +1,1 @@
-{"result":{"UserAssetGachaGroupList":[],"UserAssetBoxGachaGroupList":null,"UserAssetSelectPickCharacterList":[]}}
+{"result":{"UserAssetGachaGroupList":[{"gachaGroupId":"Other_Tutorial1","lastGachaId":"Other_Tutorial1_01","gachaList":[{"gachaId":"Other_Tutorial1_01","appearNumber":1,"buttonList":[{"buttonId":"チュートリアル_10回引く","totalCount":1,"dailyCount":0,"lastUpdateTime":1736133904}]}],"selectPickResetCount":0}],"UserAssetBoxGachaGroupList":null,"UserAssetSelectPickCharacterList":[]}}

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character release order</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #5f6b7a; --line: #dde1e8;
+    --accent: #2563eb; --accent-text: #ffffff; --jp: #b42318; --jp-bg: #fdecea; --gl: #1a7f4b; --row: #fafbfc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --card: #1b2029; --text: #e7eaf0; --muted: #98a2b3; --line: #2d3442;
+      --accent: #5b8def; --accent-text: #0b1020; --jp: #f97066; --jp-bg: #3a1d1d; --gl: #4ade80; --row: #1f2530;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .top a { color: var(--accent); }
+  p.lead { margin: 4px 0 16px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+  .stats { display: flex; gap: 24px; flex-wrap: wrap; }
+  .stats b { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+  .stats .jp b { color: var(--jp); }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .controls input[type=search], .controls select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .controls input[type=search] { flex: 1; min-width: 180px; }
+  .seg button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 5px 12px; cursor: pointer; }
+  .seg button:first-child { border-radius: 8px 0 0 8px; }
+  .seg button:last-child { border-radius: 0 8px 8px 0; }
+  .seg button + button { border-left: 0; }
+  .seg button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { position: sticky; top: 0; background: var(--card); font-size: .85rem; color: var(--muted); font-weight: 600; }
+  td.num { text-align: right; color: var(--muted); }
+  tr.ver td { background: var(--row); color: var(--muted); font-size: .85rem; padding: 4px 8px; }
+  tr.jp td.name { box-shadow: inset 3px 0 0 var(--jp); }
+  .sub { color: var(--muted); font-size: .85rem; }
+  .tag { display: inline-block; font-size: .75rem; padding: 1px 7px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
+  .tag.jp { color: var(--jp); background: var(--jp-bg); }
+  .tag.gl { color: var(--gl); }
+  .tag.co { color: var(--muted); margin-left: 4px; }
+  .note { color: var(--muted); font-size: .85rem; margin: 12px 0 0; }
+  #err { color: var(--jp); }
+  td.ic { width: 60px; padding: 4px 6px; }
+  .icon { width: 52px; height: 52px; border-radius: 8px; display: block; cursor: pointer; background: var(--row); border: 1px solid var(--line); object-fit: cover; }
+  .icon:hover { outline: 2px solid var(--accent); }
+  .icon.none { display: grid; place-items: center; color: var(--muted); font-size: .7rem; }
+  #iconBar { color: var(--muted); font-size: .85rem; margin-top: 8px; }
+  #iconBar progress { width: 200px; vertical-align: middle; }
+  #modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  #modal[hidden] { display: none; }
+  #modal .box { background: var(--card); border-radius: 12px; width: min(1100px, 96vw); height: min(860px, 92vh); display: flex; flex-direction: column; overflow: hidden; }
+  #modal .head { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  #modal .head b { flex: 1; }
+  #modal .head a { color: var(--accent); font-size: .9rem; }
+  #modal .head button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+  #modal iframe { flex: 1; border: 0; width: 100%; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1 data-t="title"></h1>
+    <div class="seg" id="langSeg"><button data-lang="en">English</button><button data-lang="ja">日本語</button></div>
+  </div>
+  <p class="lead" data-t="lead"></p>
+
+  <section class="card stats" id="stats"></section>
+
+  <section class="card">
+    <div class="controls">
+      <input type="search" id="q">
+      <div class="seg" id="filterSeg">
+        <button data-f="all"></button><button data-f="jp"></button><button data-f="gl"></button>
+      </div>
+      <select id="rarity"><option value="">SSR / SR / R</option><option>SSR</option><option>SR</option><option>R</option></select>
+      <select id="kind"></select>
+      <select id="sort"></select>
+    </div>
+    <div id="iconBar" hidden></div>
+  </section>
+
+  <section class="card" style="padding:0;overflow-x:auto">
+    <table>
+      <thead><tr><th>#</th><th></th><th data-t="colName"></th><th data-t="colRarity"></th><th data-t="colType"></th><th data-t="colVersion"></th><th data-t="colDate"></th><th data-t="colGlobal"></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+  <p class="note" data-t="note"></p>
+  <p class="note"><a href="/admin/" data-t="back"></a></p>
+  <p id="err"></p>
+</main>
+<div id="modal" hidden><div class="box"><div class="head"><b id="mTitle"></b><a id="mOpen" target="_blank" data-t="openViewer"></a><button id="mClose" data-t="close"></button></div><iframe id="mFrame" title="viewer"></iframe></div></div>
+<script>
+  const TEXT = {
+    title: ['キャラの実装順', 'Character release order'],
+    lead: ['日本版で追加された順に並べています。海外版(Global)はサービス終了したため、それ以降のキャラは日本版にしかいません。',
+      'Characters in the order they were added to the Japanese version. The Global (English) version ended service earlier, so characters added after that only exist in the Japanese version.'],
+    total: ['全キャラ', 'All characters'], global: ['海外版にもいる', 'Also in Global'], jpOnly: ['日本版だけ', 'JP only'],
+    lastGlobal: ['海外版にいる最後のキャラ', 'Last character also in Global'],
+    search: ['名前・IDで検索', 'Search name or ID'],
+    fAll: ['すべて', 'All'], fJp: ['日本版だけ', 'JP only'], fGl: ['海外版にもいる', 'Also in Global'],
+    kindAll: ['メイン / サポート', 'Main / Support'], Main: ['メイン', 'Main'], Support: ['サポート', 'Support'],
+    sortOld: ['古い順', 'Oldest first'], sortNew: ['新しい順', 'Newest first'],
+    colName: ['名前', 'Name'], colRarity: ['レア', 'Rarity'], colType: ['種類', 'Type'], colVersion: ['Ver.', 'Ver.'],
+    colDate: ['日付(目安)', 'Date (approx.)'], colGlobal: ['海外版', 'Global'],
+    launch: ['リリース時', 'Launch'], tagJp: ['日本版だけ', 'JP only'], tagGl: ['あり', 'Yes'], collab: ['コラボ', 'Collab'],
+    count: ['体', 'characters'], none: ['該当なし', 'No matches'],
+    note: ['順番と日付は、日本版のマスターデータで、キャラが追加されたバージョンと、そのバージョンで最初に始まったイベントの日付から出した目安です。同じバージョンの中の順番は ID 順です。「海外版にもいる」は、海外版の最後のマスターデータにそのキャラがいるかどうかです。',
+      'Order and dates are estimates from the Japanese master data: the client version each character was added in, and the start date of the first event of that version. Within the same version, characters are sorted by ID. "Also in Global" means the character exists in the last Global master data.'],
+    back: ['← 管理ページへ戻る', '← Back to the admin page'],
+    loadErr: ['読み込めませんでした: ', 'Could not load: '],
+    iconPrep: ['アイコンを準備しています(初回だけ)', 'Preparing icons (first time only)'], iconFail: ['変換できなかったアイコン', 'Icons that failed'],
+    showArt: ['クリックで立ち絵を表示', 'Click to show the character art'], openViewer: ['ビューアで開く ↗', 'Open in viewer ↗'], close: ['閉じる', 'Close']
+  };
+  const VARIANT_EN = { mizugi: 'Swimsuit', gakuen: 'School', wedding: 'Wedding', '2nd': '2nd', shogatsu: 'New Year', christmas: 'Christmas', valentine: 'Valentine',
+    halloween: 'Halloween', link: 'Link', racequeen: 'Race Queen', half: 'Half Anniversary', onehalf: '1.5th Anniversary', dress: 'Dress', yukata: 'Yukata',
+    little: 'Little', angel: 'Angel', bunny: 'Bunny', anniversary: 'Anniversary', devil: 'Devil', maid: 'Maid', pajama: 'Pajamas', hinamatsuri: 'Hinamatsuri',
+    kamihime: 'Kamihime collab', shikigami: 'Shikigami', taisouhuku: 'Gym clothes', onsen: 'Hot spring', hotspring: 'Hot spring', sister: 'Sister', comiket: 'Comiket', cheer: 'Cheerleader',
+    china: 'China dress', piacarrot3: 'Pia Carrot' };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // Display language: the server fills in language from data/config.json (if left as __UI_LANG__, the browser language). Switchable with the buttons
+  const UI_LANG = '__UI_LANG__';
+  let lang = UI_LANG === 'en' || UI_LANG === 'ja' ? UI_LANG : ((navigator.language || '').startsWith('ja') ? 'ja' : 'en');
+  let filter = 'all';
+  let data = null;
+  const t = (k) => TEXT[k][lang === 'ja' ? 0 : 1];
+
+  function applyText() {
+    document.documentElement.lang = lang;
+    document.title = t('title');
+    document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+    $('q').placeholder = t('search');
+    document.querySelectorAll('#langSeg button').forEach((b) => b.classList.toggle('on', b.dataset.lang === lang));
+    const fk = { all: 'fAll', jp: 'fJp', gl: 'fGl' };
+    document.querySelectorAll('#filterSeg button').forEach((b) => { b.textContent = t(fk[b.dataset.f]); b.classList.toggle('on', b.dataset.f === filter); });
+    const kv = $('kind').value, sv = $('sort').value;
+    $('kind').innerHTML = `<option value="">${esc(t('kindAll'))}</option><option value="Main">${esc(t('Main'))}</option><option value="Support">${esc(t('Support'))}</option>`;
+    $('sort').innerHTML = `<option value="old">${esc(t('sortOld'))}</option><option value="new">${esc(t('sortNew'))}</option>`;
+    $('kind').value = kv; $('sort').value = sv || 'old';
+  }
+
+  const variant = (c) => (c.variant ? (lang === 'ja' ? c.variant : (VARIANT_EN[c.variantKey] || c.variant)) : '');
+  function nameCell(c) {
+    const v = variant(c);
+    const main = lang === 'ja' ? c.name : (c.nameEn || c.name);
+    const sub = lang === 'ja' ? (c.nameEn || '') : (c.nameEn ? c.name : '');
+    return `${esc(main)}${v ? ` <span class="sub">[${esc(v)}]</span>` : ''}${c.collab ? `<span class="tag co">${esc(t('collab'))}</span>` : ''}`
+      + `<div class="sub">${esc(sub)}${sub ? ' · ' : ''}${esc(c.id)}</div>`;
+  }
+
+  const iconVer = Date.now();
+  const iconCell = (c) => {
+    const label = esc((lang === 'ja' ? c.name : (c.nameEn || c.name)) + (variant(c) ? ' [' + variant(c) + ']' : ''));
+    return c.icon
+      ? `<img class="icon" loading="lazy" src="/admin/api/release_order/icon/${esc(c.id)}?v=${iconVer}" alt="${label}" title="${esc(t('showArt'))}" data-id="${esc(c.id)}">`
+      : `<div class="icon none" title="${esc(t('showArt'))}" data-id="${esc(c.id)}">${esc(c.rarity)}</div>`;
+  };
+  function openArt(id) {
+    const c = data.characters.find((x) => x.id === id);
+    if (!c) return;
+    const v = variant(c);
+    $('mTitle').textContent = (lang === 'ja' ? c.name : (c.nameEn || c.name)) + (v ? ' [' + v + ']' : '') + '  ' + c.id;
+    const url = '/admin/viewer?id=' + encodeURIComponent(id);
+    $('mOpen').href = url;
+    $('mFrame').src = url + '&embed=1';
+    $('modal').hidden = false;
+  }
+  function closeArt() { $('modal').hidden = true; $('mFrame').src = 'about:blank'; }
+  $('rows').addEventListener('click', (e) => { const el = e.target.closest('[data-id]'); if (el) openArt(el.dataset.id); });
+  $('mClose').addEventListener('click', closeArt);
+  $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeArt(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modal').hidden) closeArt(); });
+
+  // Icons (convert any missing ones in one go, then reload the list when done)
+  async function prepareIcons() {
+    if (!data || data.characters.every((c) => c.icon)) return;
+    const bar = $('iconBar');
+    bar.hidden = false;
+    let j = await (await fetch('/admin/api/release_order/icons', { method: 'POST' })).json();
+    while (j.running) {
+      bar.innerHTML = `${esc(t('iconPrep'))} <progress value="${j.done}" max="${j.total}"></progress> ${j.done} / ${j.total}`;
+      await new Promise((r) => setTimeout(r, 1500));
+      j = await (await fetch('/admin/api/release_order/icons-job')).json();
+    }
+    const r = await fetch('/admin/api/release_order');
+    if (r.ok) { data = await r.json(); render(); }
+    bar.textContent = j.failed || j.error ? `${t('iconFail')}: ${j.failed || 0}${j.error ? ' (' + j.error + ')' : ''}` : '';
+    bar.hidden = !bar.textContent;
+  }
+
+  function render() {
+    if (!data) return;
+    const s = data;
+    $('stats').innerHTML = `<div>${esc(t('total'))}<br><b>${s.total}</b></div>`
+      + `<div>${esc(t('global'))}<br><b>${s.globalCount}</b></div>`
+      + `<div class="jp">${esc(t('jpOnly'))}<br><b>${s.jpOnlyCount}</b></div>`
+      + (s.lastGlobal ? `<div>${esc(t('lastGlobal'))}<br><span>${esc(lang === 'ja' ? s.lastGlobal.name : (s.lastGlobal.nameEn || s.lastGlobal.name))} (Ver. ${esc(s.lastGlobal.version)}${s.lastGlobal.date ? ', ' + esc(s.lastGlobal.date) : ''})</span></div>` : '');
+    const q = $('q').value.trim().toLowerCase();
+    const rar = $('rarity').value, kind = $('kind').value;
+    let list = s.characters.filter((c) => (filter === 'all' || (filter === 'jp' ? !c.global : c.global))
+      && (!rar || c.rarity === rar) && (!kind || c.type === kind)
+      && (!q || [c.name, c.nameEn, c.id, c.variant, VARIANT_EN[c.variantKey]].some((x) => x && x.toLowerCase().includes(q))));
+    if ($('sort').value === 'new') list = list.slice().reverse();
+    const out = [];
+    let prev = null;
+    for (const c of list) {
+      if (c.version !== prev) {
+        const n = list.filter((x) => x.version === c.version).length;
+        out.push(`<tr class="ver"><td colspan="8">Ver. ${esc(c.version)} · ${esc(c.date || t('launch'))} · ${n} ${esc(t('count'))}</td></tr>`);
+        prev = c.version;
+      }
+      out.push(`<tr class="${c.global ? '' : 'jp'}"><td class="num">${c.order}</td><td class="ic">${iconCell(c)}</td><td class="name">${nameCell(c)}</td><td>${esc(c.rarity)}</td><td>${esc(t(c.type))}</td>`
+        + `<td>${esc(c.version)}</td><td>${esc(c.date || t('launch'))}</td>`
+        + `<td>${c.global ? `<span class="tag gl">${esc(t('tagGl'))}</span>` : `<span class="tag jp">${esc(t('tagJp'))}</span>`}</td></tr>`);
+    }
+    $('rows').innerHTML = out.join('') || `<tr><td colspan="8" class="sub">${esc(t('none'))}</td></tr>`;
+  }
+
+  $('langSeg').addEventListener('click', (e) => { const l = e.target.dataset && e.target.dataset.lang; if (!l) return; lang = l; applyText(); render(); });
+  $('filterSeg').addEventListener('click', (e) => { const f = e.target.dataset && e.target.dataset.f; if (!f) return; filter = f; applyText(); render(); });
+  ['q', 'rarity', 'kind', 'sort'].forEach((id) => $(id).addEventListener('input', render));
+
+  applyText();
+  fetch('/admin/api/release_order').then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j; }))
+    .then((j) => { data = j; render(); prepareIcons().catch(() => {}); })
+    .catch((e) => { $('err').textContent = t('loadErr') + e.message; });
+</script>
+</body>
+</html>

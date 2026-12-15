@@ -90,9 +90,13 @@
   #logoView img { max-width: 94vw; max-height: 82vh; object-fit: contain; }
   #logoView .cap { color: #fff; background: #0008; padding: 4px 12px; border-radius: 8px; font-size: .9rem; }
   @media (max-width: 760px) { .layout { grid-template-columns: 1fr; grid-template-rows: 220px 1fr; } aside { border-right: 0; border-bottom: 1px solid var(--line); } }
+  /* ?embed=1: shown inside another page (character release order). Hide the header and the list */
+  body.embed header, body.embed aside { display: none; }
+  body.embed .layout { grid-template-columns: 1fr; grid-template-rows: 1fr; }
 </style>
 </head>
 <body>
+<script>if (new URLSearchParams(location.search).get('embed') === '1') document.body.classList.add('embed');</script>
 <header>
   <h1 data-ja="キャラビューア">Character Viewer</h1>
   <a href="/admin/" data-ja="← 管理ページ">← Admin page</a>
@@ -181,7 +185,7 @@
   const $ = (s) => document.querySelector(s);
   // Display language. 'en' = English (default). 'ja' = the original Japanese, which is kept (hidden) in this file:
   // static text in data-ja / data-ja-title / data-ja-placeholder / data-ja-aria-label, and script text as T('ja', 'en').
-  const VIEW_LANG = 'en';
+  const VIEW_LANG = '__UI_LANG__' === 'en' ? 'en' : 'ja';
   const T = (ja, en) => (VIEW_LANG === 'ja' ? ja : en);
   if (VIEW_LANG === 'ja') {
     document.documentElement.lang = 'ja';
