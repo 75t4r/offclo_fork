@@ -62,7 +62,7 @@ Your progress is saved to `data/state/user_state.json`. A new game starts from a
 Download it as a ZIP and extract it, or clone it:
 
 ```
-git clone https://github.com/<your-name>/offclo.git
+git clone https://github.com/suzaku38/offclo.git
 cd offclo
 npm install
 ```
@@ -224,12 +224,33 @@ To stop the server, close the window or press `Ctrl+C`.
 
 ---
 
+## Updating
+
+When a new version of the server is released, update it like this. You do not need to download the assets again.
+
+1. Install [Git for Windows](https://gitforwindows.org/) if you do not have it yet. The default options are fine. You may already have it, because it also provides OpenSSL for the certificates.
+2. Stop the server (close its window).
+3. Double-click `update.bat` in the `offclo` folder. It downloads the latest version and shows what changed.
+4. When it says `Update complete`, start the server again with `server_start.bat`.
+
+This works the same whether you downloaded the ZIP or used `git clone`. The first time, a ZIP folder is linked to GitHub automatically.
+If your folder has no `update.bat` (older downloads do not include it), download the ZIP of this repository once more and copy only `update.bat` and `tools/update.js` into your `offclo` folder. Then run `update.bat`.
+
+| Kept | Replaced with the latest version |
+|---|---|
+| Your save data (`data/state/`), certificates (`ssl/`), the game assets, and your settings in `data/config.json` (a copy is saved as `data/config.json.bak`) | All other files from this repository. If you edited any of them yourself, those edits are lost. |
+
+If you are used to Git, you can run `git pull` and then `npm install` in the folder instead. If `git pull` stops because `data/config.json` has local changes, use `update.bat`, which keeps your settings.
+
+---
+
 ## Tips
 
 | What | How |
 |---|---|
 | Admin page | `https://front.legend-clover.net/admin` (only from the same PC). Add all characters, set affection, add items, change the title screen. |
 | Character viewer | `https://front.legend-clover.net/admin/viewer`. Shows standing art and SD art with animations. Needs Python and UnityPy. |
+| Update the server | Stop the server and double-click `update.bat`. See [Updating](#updating). |
 | Start over | Stop the server and delete `data/state/`. |
 | Settings | `data/config.json`. See [Settings](#settings) below. |
 | Port 443 in use | Another program, such as IIS or Skype, is using port 443. Stop it first. |
