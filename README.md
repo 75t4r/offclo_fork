@@ -128,7 +128,7 @@ To play in English, download this additional asset data as well.
 The main archive already includes English master data, so character names, skills, items and quest text are in English.
 The title logo, menus, buttons and story scenes stay in Japanese unless you also install the English UI pack.
 
-Download `offclo-en-assets.7z` (about 470 MB; 1.2 GB extracted) from Google Drive: *([Link](https://drive.google.com/file/d/1RHdlAxCdmj_0TOdH7bRx14Z7HDEj4dVl/view?usp=sharing))*
+Download `offclo-en-assets.7z` (about 440 MB; 1.2 GB extracted) from Google Drive: *([Link](https://drive.google.com/file/d/18ASB6b5MkPlEPKaucsT97fj9QeosOwVa/view?usp=sharing))*
 Extract it **at the `offclo` folder**, the same way as the main archive. It adds `data/en_assets/out/`:
 
 ```
