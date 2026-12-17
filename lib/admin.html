@@ -127,6 +127,49 @@
       <button id="engReset" data-en="Undo engage">エンゲージを取り消し</button>
     </div>
     <p style="margin:8px 0 0"><small id="engStatus">-</small></p>
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+    <p data-en="Player rank (testing): sets the player rank. At 100 (the max), exp is set to the cumulative total as in the real data. Master rank enhancement needs rank 100. Character level caps and rank missions follow the rank. &quot;Undo&quot; returns to the rank of the base data. Reload the game afterwards.">プレイヤーランク(試験用): プレイヤーランクを指定の値にします。100(上限)のときは、実データと同じく経験値を累計値にします。マスターランクの強化には、ランク100が必要です。キャラのレベル上限と、ランクのミッションもランクに合わせて変わります。「元に戻す」で、基準データのランクに戻ります。変えたあとは、ゲームを再読み込みしてください。</p>
+    <div class="row">
+      <label><span data-en="Rank">ランク</span> <input id="rankLevel" type="number" min="1" max="100" value="100" style="width:5em;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)"></label>
+      <button id="rankSet" class="primary" data-en="Set rank">ランクを変更</button>
+      <button id="rankReset" data-en="Undo">元に戻す</button>
+    </div>
+    <p style="margin:8px 0 0"><small id="rankStatus">-</small></p>
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+    <p data-en="Main story progress (testing): marks the main story cleared in order up to the end of the given chapter (the optional challenge quests stay as they are; no rewards). Contents such as the Abyssal Maze (part 1 chapter 152) and the Oracle Liberator (part 2 chapter 120) unlock by the latest cleared main quest. The skipped stories can be played later from the quests. &quot;Undo&quot; takes back only the clears added here. Reload the game afterwards.">メインストーリー進行(試験用): 指定した章の最後まで、メインストーリーを順にクリア済みにします(任意のうでだめしチャレンジはそのまま。報酬は出ません)。アビサルメイズ(第1部152章)やオラクルリベレーター(第2部120章)などの機能は、最後にクリアしたメインクエストで解放されます。飛ばしたストーリーは、あとからクエストで遊べます。「元に戻す」は、ここで足したクリアだけを取り消します。変えたあとは、ゲームを再読み込みしてください。</p>
+    <div class="row">
+      <label><span data-en="Part">部</span> <input id="mainPart" type="number" min="1" max="2" value="2" style="width:4em;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)"></label>
+      <label><span data-en="Chapter">章</span> <input id="mainChapter" type="number" min="1" value="120" style="width:4em;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)"></label>
+      <button id="mainSet" class="primary" data-en="Clear up to this chapter">この章までクリア</button>
+      <button id="mainReset" data-en="Undo">元に戻す</button>
+    </div>
+    <p style="margin:8px 0 0"><small id="mainStatus" style="white-space:pre-line">-</small></p>
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+    <p data-en="Event dates (testing): holds a past Legeroku (board game) or Abyssal Maze season again from today. The dates of the event and its campaigns, dice, missions, buffs and shop goods move by whole days (the length stays the same), and a copy of the master data with the moved dates is served. The game downloads the master data again at the next start. &quot;Stop&quot; serves the original master data again. Restart the server after changing it (some tables are kept in memory).">イベント日程(試験用): 過去のれじぇろく(すごろく)やアビサルメイズのシーズンを、今日から開催し直します。イベントと、その付属物(キャンペーン・サイコロ・ミッション・天命の加護・ショップの商品)の日付を日単位でずらし(期間の長さはそのまま)、日付を書き換えたマスターデータを配ります。ゲームは、次の起動時にマスターデータを読み直します。「やめる」で、元のマスターデータに戻ります。変えたあとは、サーバーを再起動してください(一部の表はメモリに残るため)。</p>
+    <div class="row">
+      <select id="evBoard" style="font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);max-width:22em"></select>
+      <button id="evBoardSet" class="primary" data-en="Hold from today">今日から開催</button>
+      <button id="evBoardStop" data-en="Stop">やめる</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <select id="evAbyss" style="font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);max-width:22em"></select>
+      <button id="evAbyssSet" class="primary" data-en="Hold from today">今日から開催</button>
+      <button id="evAbyssStop" data-en="Stop">やめる</button>
+    </div>
+    <p style="margin:8px 0 0"><small id="evStatus" style="white-space:pre-line">-</small></p>
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+    <p data-en="Amulets (testing): grants amulets with a random ability, as in the game. &quot;Materials&quot; raises the enhancement and limit-break materials to the given amount and gold to 100,000,000 (amounts already higher do not change). &quot;Remove granted amulets&quot; deletes only the ones added here. Reload the game after granting.">アミュレット(試験用): ゲームと同じく、ランダムな能力付きのアミュレットを付与します。「素材を付与」は、強化・限界突破の素材を指定した個数まで、ゴールドを 1 億まで増やします(すでに多いものは変わりません)。「付与したアミュレットを削除」は、ここで足した分だけを消します。付与したあとは、ゲームを再読み込みしてください。</p>
+    <div class="row">
+      <select id="amKind" style="max-width:100%;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)"><option value="all" data-en="All kinds (one each × count)">全種類(各 個数 個ずつ)</option></select>
+      <label><span data-en="Count">個数</span> <input id="amAmount" type="number" min="1" max="100" value="1" style="width:6em;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)"></label>
+      <button id="amGrant" class="primary" data-en="Grant amulets">アミュレットを付与</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label><span data-en="Materials">素材の個数</span> <input id="amMatAmount" type="number" min="0" value="9999" style="width:6em;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)"></label>
+      <button id="amMat" data-en="Grant materials">素材を付与</button>
+      <button id="amReset" data-en="Remove granted amulets">付与したアミュレットを削除</button>
+    </div>
+    <pre id="amOut" style="margin:8px 0 0;white-space:pre-wrap;font-size:.85rem;color:var(--muted)"></pre>
     <div id="message" role="status"></div>
   </section>
 
@@ -204,6 +247,75 @@
   $('reset').addEventListener('click', () => run($('reset'), 'reset',
     T('ガチャ・一括付与・既読の保存状態をすべて消して、最初に戻します。よろしいですか?', 'Erase the saved gacha, bulk grant and read state, and go back to the start?'),
     () => T('最初の状態に戻しました', 'Back to the initial state')));
+
+  // Player rank (testing)
+  const rankText = (r) => T('今のランク: ', 'Current rank: ') + r.level + T('(経験値 ', ' (exp ') + Number(r.exp).toLocaleString() + T(')', ')');
+  api('rank').then((r) => { $('rankStatus').textContent = rankText(r); }).catch(() => {});
+  $('rankSet').addEventListener('click', () => { const level = Number($('rankLevel').value); run($('rankSet'), 'rank', T('プレイヤーランクを ' + level + ' にします。よろしいですか?', 'Set the player rank to ' + level + '?'), (r) => { $('rankStatus').textContent = rankText(r); return T('ランクを ' + r.level + ' にしました。ゲームを再読み込みしてください', 'Rank set to ' + r.level + '. Reload the game'); }, { level }); });
+  $('rankReset').addEventListener('click', () => run($('rankReset'), 'rank_reset', null, (r) => { $('rankStatus').textContent = rankText(r); return T('ランクを元に戻しました(' + r.level + ')', 'Rank restored (' + r.level + ')'); }, {}));
+
+  // Main story progress (testing)
+  const mainText = (r) => (r.latest ? T('最後にクリアしたメインクエスト: 第' + r.latest.part + '部 ' + r.latest.chapter + '章 ', 'Latest cleared main quest: part ' + r.latest.part + ' chapter ' + r.latest.chapter + ' ') + r.latest.questId : T('メインクエストのクリアなし', 'No main quest cleared'))
+    + T('(ここで足したクリア ', ' (clears added here: ') + r.added + T(')', ')')
+    + '\n' + T('解放される機能: ', 'Unlocked contents: ') + (r.released.map((c) => c.content).join(', ') || '-');
+  api('main_progress').then((r) => { $('mainStatus').textContent = mainText(r); }).catch(() => {});
+  $('mainSet').addEventListener('click', () => {
+    const part = Number($('mainPart').value), chapter = Number($('mainChapter').value);
+    run($('mainSet'), 'main_progress', T('メインストーリーを第' + part + '部 ' + chapter + '章の最後までクリア済みにします。よろしいですか?', 'Mark the main story cleared up to the end of part ' + part + ' chapter ' + chapter + '?'),
+      (r) => { $('mainStatus').textContent = mainText(r); return T('クリア済みにしました(' + r.addedNow + ' 件)。ゲームを再読み込みしてください', 'Marked ' + r.addedNow + ' quests cleared. Reload the game'); }, { part, chapter });
+  });
+  $('mainReset').addEventListener('click', () => run($('mainReset'), 'main_progress_reset', T('ここで足したクリアを取り消します。よろしいですか?', 'Take back the clears added here?'),
+    (r) => { $('mainStatus').textContent = mainText(r); return T('取り消しました(' + r.removed + ' 件)', 'Took back ' + r.removed + ' clears'); }, {}));
+
+  // Event dates (testing)
+  const evLine = (k) => k.name + ': ' + (k.active ? k.active.id + ' ' + k.active.start + ' - ' + k.active.end + (k.active.open ? '' : T('(終了済み。もう一度「今日から開催」を押してください)', ' (over: press "Hold from today" again)')) : T('なし', 'none'));
+  function evRender(r) {
+    for (const [kind, sel] of [['boardgame', 'evBoard'], ['abyssal', 'evAbyss']]) {
+      const k = r[kind]; const el = $(sel); const keep = el.value;
+      el.innerHTML = '';
+      for (const e of k.events.slice().reverse()) { const o = document.createElement('option'); o.value = e.id; o.textContent = e.id + '  ' + (kind === 'abyssal' ? T('シーズン ', 'season ') : '') + e.name + '  (' + e.start.slice(0, 10) + ' - ' + e.end.slice(0, 10) + ')'; el.appendChild(o); }
+      el.value = (k.active && k.active.id) || keep || (k.events.length ? k.events[k.events.length - 1].id : '');
+    }
+    $('evStatus').textContent = T('開催中(書き換え):', 'Held again:') + '\n' + evLine(r.boardgame) + '\n' + evLine(r.abyssal) + '\n' + T('配っているマスターデータ: ', 'Master data served: ') + r.masterGuid;
+  }
+  api('events').then(evRender).catch(() => {});
+  const evDone = (r) => { evRender(r); return T('変更しました。サーバーを再起動して、ゲームを起動し直してください', 'Changed. Restart the server, then restart the game'); };
+  $('evBoardSet').addEventListener('click', () => run($('evBoardSet'), 'event', T($('evBoard').value + ' を今日から開催します。よろしいですか?', 'Hold ' + $('evBoard').value + ' from today?'), evDone, { kind: 'boardgame', id: $('evBoard').value }));
+  $('evAbyssSet').addEventListener('click', () => run($('evAbyssSet'), 'event', T($('evAbyss').value + ' を今日から開催します。よろしいですか?', 'Hold ' + $('evAbyss').value + ' from today?'), evDone, { kind: 'abyssal', id: $('evAbyss').value }));
+  $('evBoardStop').addEventListener('click', () => run($('evBoardStop'), 'event_stop', null, evDone, { kind: 'boardgame' }));
+  $('evAbyssStop').addEventListener('click', () => run($('evAbyssStop'), 'event_stop', null, evDone, { kind: 'abyssal' }));
+
+  // Amulets (testing)
+  const AM_STATUS = { 1: 'HP', 2: T('物攻', 'P.Atk'), 3: T('物防', 'P.Def'), 4: T('魔攻', 'M.Atk'), 5: T('魔防', 'M.Def'), 6: T('技', 'Tech') };
+  const amSummary = (r) => T('付与したアミュレット(残り): ', 'Granted amulets (remaining): ') + r.remaining + '\n' + T('素材: ', 'Materials: ') + Object.keys(r.materials).map((k) => k.replace('Item_Material_', '').replace('Item_Currency_', '') + '=' + r.materials[k].toLocaleString()).join(' / ');
+  const amLine = (a) => `  ${a.master_amulet_id}  ` + (a.skill_id ? T('スキル ', 'skill ') + a.skill_id + ' +' + a.skill_effect_value : '') + (a.status_type ? (AM_STATUS[a.status_type] || a.status_type) + ' +' + a.status_effect_value + '%' : '') + T('  グレード ', '  grade ') + a.grade;
+  async function loadAmulets() {
+    try {
+      const r = await api('amulets');
+      const sel = $('amKind');
+      for (const k of r.kinds) {
+        const o = document.createElement('option');
+        o.value = k.id;
+        o.textContent = `${k.id.replace('Item_Amulet_', '')}  ${k.name}  ${T('タイプ', 'type ')}${k.type} ・ ${k.ability === 'skill' ? T('スキル', 'skill') : T('ステータス', 'status')} ・ ${k.base}`;
+        sel.appendChild(o);
+      }
+      $('amOut').textContent = amSummary(r);
+    } catch (e) { $('amOut').textContent = T('失敗: ', 'Failed: ') + e.message; }
+  }
+  async function amPost(button, path, body, head) {
+    button.disabled = true;
+    try {
+      const res = await fetch('/admin/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await res.json();
+      $('amOut').textContent = res.ok ? head(r) + amSummary(r) : (r.error || 'HTTP ' + res.status);
+      if (res.ok) render(r.status);
+    } catch (e) { $('amOut').textContent = T('失敗: ', 'Failed: ') + e.message; } finally { button.disabled = false; }
+  }
+  $('amGrant').addEventListener('click', () => amPost($('amGrant'), 'amulet', { id: $('amKind').value, amount: Number($('amAmount').value) },
+    (r) => T('付与しました: ', 'Granted: ') + r.granted + T(' 個。ゲームを再読み込みしてください\n', '. Reload the game\n') + r.list.slice(0, 30).map(amLine).join('\n') + (r.list.length > 30 ? '\n  ...' : '') + '\n\n'));
+  $('amMat').addEventListener('click', () => amPost($('amMat'), 'amulet_materials', { amount: Number($('amMatAmount').value) }, () => T('素材を付与しました。ゲームを再読み込みしてください\n', 'Materials granted. Reload the game\n')));
+  $('amReset').addEventListener('click', () => { if (confirm(T('ここで付与したアミュレットを、すべて削除します。よろしいですか?', 'Remove every amulet granted here?'))) amPost($('amReset'), 'amulet_reset', {}, (r) => T('削除しました: ', 'Removed: ') + r.removed + T(' 個\n', '\n')); });
+  loadAmulets();
 
   // Title screen preset
   async function loadTitle(info) {

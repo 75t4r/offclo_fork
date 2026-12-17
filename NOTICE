@@ -1,0 +1,26 @@
+offclo
+======
+
+Copyright (c) 2026 suzaku38
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your
+option) any later version. See LICENSE for the full text.
+
+Versions of this repository published before the switch to AGPL-3.0 were
+released under the MIT License, and those copies remain available under it.
+
+The license covers only the server code written for this project. It grants
+no rights over any game content (executables, data, art, audio, text, master
+data or asset files), which belongs to its respective rights holders and is
+not distributed here.
+
+---
+
+Third-party code
+----------------
+
+Parts of this program are based on LegendServer by FlyGame91
+(https://github.com/FlyGame91/LegendServer), licensed under
+AGPL-3.0-or-later. Files or functions derived from it say so in a comment.

@@ -225,7 +225,7 @@ function sourceMasterGuid() {
     const g = config.get('masterGuid');
     return masterZipExists(g) ? g : BASE_MASTER_GUID;
 }
-function currentMasterGuid() {
+function languageMasterGuid() {
     const src = sourceMasterGuid();
     const lang = String(config.get('language') || 'ja');
     if (lang === 'ja') return src;
@@ -235,6 +235,8 @@ function currentMasterGuid() {
     } catch (e) { /* no master for that language: the source one */ }
     return src;
 }
+// Events held again (lib/event_schedule.js): serve a copy of the zip with their dates moved
+const currentMasterGuid = () => require('./lib/event_schedule').masterGuid(languageMasterGuid());
 app.locals.sourceMasterGuid = sourceMasterGuid; // used by the admin page (language switch)
 app.locals.currentMasterGuid = currentMasterGuid;
 {
@@ -574,6 +576,14 @@ require('./lib/shop')(app);
 require('./lib/character_items')(app);
 // Character enhancement (/v1/character/enhance, enhance_bulk. Level and affection)
 require('./lib/growth')(app);
+// Legend mastery (legend / tenmei / master enhancement)
+require('./lib/legend_mastery')(app);
+// Master rank (releasing jewels)
+require('./lib/master_rank')(app);
+// Oracle Liberator (oracle selection, stage exploration)
+require('./lib/oracle_liberator')(app);
+// Legeroku (board game)
+require('./lib/board_game')(app);
 // Quests (start, win, end, skip. Stamina, rewards, exp, clear counts)
 require('./lib/quest')(app);
 // Login bonuses, presents, stamina recovery
@@ -1204,7 +1214,11 @@ app.all('/v1/login_bonus/receive', (req, res) => {
 // Accept connections from this PC only. With "lan": true in data/config.json, other devices on the network
 // (playing from a phone) can connect too. Restart the server after changing it
 const LAN = require('./lib/config').get('lan') === true;
-https.createServer(options, app).listen(...(LAN ? [443] : [443, '127.0.0.1']), () => {
+const httpsServer = https.createServer(options, app);
+// Stand-in for chat delivery (WebSocket). With realtime-pubsub-prod.dev-alter.net pointed at this PC in hosts and that name
+// in the server certificate, the client stops reconnecting every second (lib/pubsub.js, tools/make_cert.js)
+require('./lib/pubsub').attach(httpsServer);
+httpsServer.listen(...(LAN ? [443] : [443, '127.0.0.1']), () => {
     console.log('HTTPS Server running on port 443');
     const names = ['front', 'misc', 'asset', 'pcr', 'pcg', 'winr', 'tellme', 'master', 'notification'].map((n) => n + '.legend-clover.net');
     const base = 'https://front.legend-clover.net';

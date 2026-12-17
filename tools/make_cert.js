@@ -68,7 +68,8 @@ const DNS_NAMES = [
     'legend-clover.net', '*.legend-clover.net',
     'front.legend-clover.net', 'misc.legend-clover.net', 'asset.legend-clover.net', 'pcr.legend-clover.net', 'pcg.legend-clover.net', 'master.legend-clover.net', 'notification.legend-clover.net',
     'test.net', 'osapi.dmm.com', 'www.dmm.com', 'play.games.dmm.com',
-    'play.games.dmm.co.jp', 'artemis.games.dmm.co.jp', 'tracking.games.dmm.co.jp', 'hermes-play.games.dmm.co.jp'
+    'play.games.dmm.co.jp', 'artemis.games.dmm.co.jp', 'tracking.games.dmm.co.jp', 'hermes-play.games.dmm.co.jp',
+    'realtime-pubsub-prod.dev-alter.net' // chat delivery (WebSocket, lib/pubsub.js)
 ];
 
 // ---------- what the CA may sign (nameConstraints) ----------
@@ -125,8 +126,26 @@ if (!haveCa || opt.newCa) {
     }
 }
 
+// ---------- names the CA can sign ----------
+// A name outside the CA's name constraints would make the whole server certificate invalid, so it is left out.
+// (A CA made before a name was added to DNS_NAMES does not permit it: recreate the CA with --new-ca to include it)
+let certNames = DNS_NAMES;
+{
+    const nc = spawnSync(openssl, ['x509', '-in', 'ca.crt', '-noout', '-ext', 'nameConstraints'], { encoding: 'utf8', cwd: SSL });
+    const permitted = [...String(nc.stdout || '').matchAll(/DNS:([^\s,]+)/g)].map((x) => x[1].toLowerCase());
+    if (nc.status === 0 && permitted.length) {
+        const allowed = (n) => { const h = n.replace(/^\*\./, '').toLowerCase(); return permitted.some((d) => h === d || h.endsWith('.' + d)); };
+        const missing = DNS_NAMES.filter((n) => !allowed(n));
+        certNames = DNS_NAMES.filter(allowed);
+        if (missing.length) {
+            console.log('Your CA cannot sign these names, so they are left out of the server certificate: ' + missing.join(', '));
+            console.log('  To include them, run again with --new-ca (you must install the new ca.crt again).');
+        }
+    }
+}
+
 // ---------- server certificate ----------
-const san = [...DNS_NAMES.map((n) => 'DNS:' + n), ...ips.map((ip) => 'IP:' + ip)].join(',');
+const san = [...certNames.map((n) => 'DNS:' + n), ...ips.map((ip) => 'IP:' + ip)].join(',');
 const ext = [
     'basicConstraints=critical,CA:FALSE',
     'keyUsage=critical,digitalSignature,keyEncipherment',

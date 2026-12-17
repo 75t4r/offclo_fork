@@ -19,13 +19,17 @@ It answers the game client's API calls locally, so you can keep playing on your 
 - Gacha (draw rates follow the original rate tables)
 - Free gacha: a free 10-pull gacha with 1 guaranteed SSR, unlimited and with no cost, based on the giveaway gacha held before the service ended. Characters from collaborations are not included. SSR rate is 30% (15% Main + 15% Support), 3x the original free gacha
 - Character stories
-- Equipment enhancement (level up, limit break, enchant)
+- Equipment enhancement (level up, limit break, enchant) and amulets (enhancement, limit break, synthesis)
 
 Also available:
 
 - Character growth: level, affection, class up, limit break, engage, training board, memory book
 - Missions, login bonuses and the present box
 - Shop exchanges and fragment exchanges
+- Legend Mastery (Legend / Tenmei / Master enhancement) and Master Rank jewel release
+- Oracle Liberator
+- Board game (Legeroku). Time-limited events can be held again from the admin page (they start today and keep their original length)
+- Admin page: grant amulets, set the player rank, and mark the main story cleared up to a chapter (to unlock content)
 - A local admin page (`/admin`) and a character viewer (`/admin/viewer`)
 
 Your progress is saved to `data/state/user_state.json`. A new game starts from a fresh account right after the tutorial.
@@ -37,11 +41,9 @@ Your progress is saved to `data/state/user_state.json`. A new game starts from a
 - Guilds (create, join, guild quests)
 - Rankings (shown from a static record and never updated)
 - Abyssal Maze
-- Oracle Liberator
-- Board game and slot events
-- Amulet limit break, bulk enhancement and synthesis
-- Legend Mastery: Legend / Tenmei enhancement
-- Master Rank jewel release
+- Slot events
+- Board game limited missions
+- Other effects of Master enhancement (quest and skip limits, daily tickets); its stat effect is applied
 - Real-money purchases
 - Account creation, account linking and account deletion
 
@@ -204,6 +206,8 @@ The included tool creates a private certificate authority (CA) just for your PC,
 
 You only need to do this once. If you run `make_cert.js` again, for example after your PC's IP address changes, it reuses the same CA, so you do not have to install `ca.crt` again. Only `--new-ca` creates a new CA, which you would then have to install.
 
+If you created your certificates before the chat stand-in was added (`realtime-pubsub-prod.dev-alter.net`), run `node tools/make_cert.js --new-ca` once and install the new `ca.crt` as above. An older CA is not allowed to sign that name, so the browser console keeps showing a WebSocket error every second. The game still works without it.
+
 ### 5. Start the server
 
 Double-click `server_start.bat`, or run:
@@ -288,7 +292,10 @@ By default, the server accepts connections from your PC only. To play from a pho
 
 ## License / disclaimer
 
-The server code in this repository is provided as-is, for personal and preservation use.
+The server code in this repository is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE) (earlier versions were MIT; see [NOTICE](NOTICE)).
+Parts of it are based on [LegendServer](https://github.com/FlyGame91/LegendServer) by FlyGame91 (AGPL-3.0).
+
+It is provided as-is, for personal and preservation use.
 All game content belongs to its respective rights holders and is not distributed here.
 
 ## Community
