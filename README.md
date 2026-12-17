@@ -26,7 +26,7 @@ Also available:
 - Character growth: level, affection, class up, limit break, engage, training board, memory book
 - Missions, login bonuses and the present box
 - Shop exchanges and fragment exchanges
-- Legend Mastery (Legend / Tenmei / Master enhancement) and Master Rank jewel release
+- Legend Mastery (Legend / Tenmei / Master enhancement) and Master Rank jewel release. Master enhancement sends daily treasure keys to the present box and raises the daily sub-quest limits
 - Oracle Liberator
 - Board game (Legeroku). Time-limited events can be held again from the admin page (they start today and keep their original length)
 - Admin page: grant amulets, set the player rank, and mark the main story cleared up to a chapter (to unlock content)
@@ -43,7 +43,7 @@ Your progress is saved to `data/state/user_state.json`. A new game starts from a
 - Abyssal Maze
 - Slot events
 - Board game limited missions
-- Other effects of Master enhancement (quest and skip limits, daily tickets); its stat effect is applied
+- Skip limits are not checked by the server (the game client checks them, including the increase from Master enhancement)
 - Real-money purchases
 - Account creation, account linking and account deletion
 
