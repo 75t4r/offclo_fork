@@ -1,0 +1,645 @@
+"""
+Machine-translate the Japanese text the English master lacks (characters the overseas version never got) with a local LLM,
+and save it to data/en_extra/ so that tools/build_lang_master.py overlays it.
+
+What it translates:
+    - Character/Character.csv  CharacterName  (characters whose name is still Japanese after the English overlay)
+    - Character/CharacterVoice.csv  VoiceText, VoiceText2, VoiceText3 (voice lines: My Page, affection, season, engage, ...)
+      and VoiceName (fixed labels, taken from the English master, no LLM)
+    - Skill/SkillListActive/Passive/Talent.csv  skill names and descriptions (SettingValue columns; SkillSettingType 28 is left alone)
+    - Engage/EngageSkill.csv  EffectDescription,  Character/CharacterProfileText.csv  ProfileText (legend episode)
+    - Story/StoryList.csv  StoryName,  Quest/CharacterQuest.csv  Name (character story titles and their battles)
+    - Episode 1 of the character stories with no English version (adv/scenario/*.evsc.bytes; speaker names and lines,
+      tools/evsc.py). Episodes 2 and later are bedroom scenes and are not translated. Saved to data/en_assets/scenario_mt/
+      ({"name": asset, "lines": {word index: {"ja": ..., "en": ...}}}); tools/build_en_assets.py writes them into the assets.
+      These are translated by text (the same Japanese gets the same English). A text the official English version already has
+      (same Japanese, same numbers) uses the official English. Otherwise the LLM translates it, given the 4 most similar official
+      translations as examples (so the terms and style follow the official ones). Color tags and line breaks must match the Japanese.
+
+Model: PLaMo 3 Translate (GGUF) run by llama.cpp's llama-server. Its chat template takes a system message
+"[plamo-translate]" block with target_lang / source_lang / glossary=ja => en lines, then reference context.
+Any OpenAI-compatible server with that template works (--url), or the tool starts llama-server itself
+(--llama-server and --model) on a random local port and stops it at the end.
+
+Output (data/en_extra/ is in .gitignore; it is derived from the game text):
+    data/en_extra/Character/Character.json       {"key": ["CharacterID"], "rows": {id: {"CharacterName": ...}}}
+    data/en_extra/Character/CharacterVoice.json  {"key": ["CharacterID", "Index"], "rows": {"id|index": {...}}}
+    Rows keep "_src" (hash of the Japanese text). A row whose Japanese text changed is translated again; other rows are kept,
+    so the tool can be stopped and run again, and hand edits to the json stay (edit the English, leave "_src").
+    Existing names are never replaced: fix a name in Character.json by hand, then run with --redo-voice to retranslate the lines.
+    data/en_extra/<table>.json for the text tables: {"mode": "text", "columns": [...], "skip": {...}, "map": {Japanese: {"en": ...}}}
+    "_by" is official or llm; "_check" marks a translation whose numbers or line breaks differ from the Japanese (look at it).
+
+Names: built from the English names of the same character in other costumes ("Name (Swimsuit)" etc.) when possible,
+otherwise translated by the LLM. Check them before translating the lines (--names-only), because the lines use them as glossary.
+
+Usage (in the server folder):
+    python -I tools/translate_en_extra.py --llama-server <path>/llama-server.exe --model <path>/plamo-3-translate-8b-Q4_K_M.gguf --names-only
+    python -I tools/translate_en_extra.py --llama-server ... --model ...      # names (missing only) + voice lines
+    python -I tools/translate_en_extra.py --url http://127.0.0.1:8080         # use a server already running
+    python -I tools/build_lang_master.py                                       # then rebuild the English master
+Options: --limit N (translate at most N rows/texts), --redo-voice (translate every voice row again),
+         --parts voice,text,scenario (what to translate after the names; default all)
+"""
+import hashlib
+import json
+import os
+import random
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+import zipfile
+from collections import Counter
+
+try:
+    sys.stdout.reconfigure(encoding='utf-8')
+except Exception:
+    pass
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build_lang_master import ROOT, FILES, SOURCES, client_records, has_ja, open_zip, source_guid  # noqa: E402
+
+EXTRA_DIR = os.path.join(ROOT, 'data', 'en_extra')
+VOICE_COLS = ('VoiceText', 'VoiceText2', 'VoiceText3')
+# Fixed terms (Japanese => English, as in the official English text)
+GLOSSARY = [('隊長', 'Captain'), ('ご主人様', 'Master'), ('主様', 'Master'), ('誠', 'sincerity')]
+# Rules seen in the official English names
+SOLDIER = {'剣': 'Sword', '槍': 'Spear', '騎': 'Cavalry', '聖': 'Saint', '魔': 'Magic', '射': 'Shooter', '飛': 'Flying', '暗': 'Dark'}
+FULLWIDTH = str.maketrans({'！': '!', '？': '?', '～': '~', '（': '(', '）': ')', '：': ':', '，': ',', '．': '.', '　': ' ', '・': ' ',
+                          '「': '"', '」': '"', '『': '"', '』': '"', '、': ', ', '。': '. '})
+
+
+# ---- master data ----
+def table(z, name):
+    recs = client_records(z.read(name).decode('utf-8').lstrip('\ufeff'))
+    ix = {k: i for i, k in enumerate(recs[1][1])}
+    return [{k: (f[i] if i < len(f) else '') for k, i in ix.items()} for _, f in recs[2:] if any(x.strip() for x in f)]
+
+
+def en_zip():
+    zips = [os.path.join(d, f) for d in SOURCES['en'] if os.path.isdir(d) for f in os.listdir(d) if f.endswith('.zip')]
+    if not zips:
+        sys.exit('海外版のマスターデータ(zip)がありません / No overseas master zip: ' + ', '.join(SOURCES['en']))
+    return open_zip(max(zips, key=lambda p: max(i.date_time for i in zipfile.ZipFile(p).infolist())))
+
+
+def load_extra(name, key):
+    p = os.path.join(EXTRA_DIR, *name.split('/'))[:-4] + '.json'
+    try:
+        with open(p, encoding='utf-8') as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        d = {'key': key, 'rows': {}}
+    return p, d
+
+
+def save_extra(p, d):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+        f.write('\n')
+    os.replace(tmp, p)
+
+
+def src_hash(*texts):
+    return hashlib.sha1('\x1f'.join(texts).encode('utf-8')).hexdigest()[:16]
+
+
+# ---- LLM ----
+class Llm:
+    def __init__(self, url):
+        self.url = url.rstrip('/')
+
+    def translate(self, text, glossary=(), context='', temperature=0.0):
+        sys_txt = '[plamo-translate]\ntarget_lang=en\nsource_lang=ja\n' + ''.join('glossary=%s => %s\n' % g for g in glossary) + '---\n' + context
+        body = {'messages': [{'role': 'system', 'content': sys_txt}, {'role': 'user', 'content': text}],
+                'temperature': temperature, 'max_tokens': 1024}
+        req = urllib.request.Request(self.url + '/v1/chat/completions', json.dumps(body).encode('utf-8'), {'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return json.load(r)['choices'][0]['message']['content']
+
+
+def start_server(exe, model):
+    port = random.randint(20000, 40000)
+    log = open(os.path.join(ROOT, 'output_llama_server.log'), 'w', encoding='utf-8', errors='replace')
+    p = subprocess.Popen([exe, '-m', model, '--host', '127.0.0.1', '--port', str(port), '-ngl', '99', '-c', '8192', '-np', '1'],
+                         stdout=log, stderr=subprocess.STDOUT)
+    url = 'http://127.0.0.1:%d' % port
+    for _ in range(300):
+        if p.poll() is not None:
+            sys.exit('llama-server が終了しました / llama-server exited (see output_llama_server.log)')
+        try:
+            with urllib.request.urlopen(url + '/health', timeout=2) as r:
+                if b'ok' in r.read():
+                    return p, url
+        except Exception:
+            pass
+        time.sleep(1)
+    p.terminate()
+    sys.exit('llama-server が起動しません / llama-server did not start')
+
+
+def clean(s):
+    s = s.translate(FULLWIDTH).replace('\r', '')
+    s = re.sub(r'\s*\n\s*', ' ', s)
+    return re.sub(r' {2,}', ' ', s).strip()
+
+
+def join_ja(s):
+    """Join the manual line breaks of Japanese text (the English text has none; the client wraps it)"""
+    lines = [x.strip() for x in s.replace('\r', '').split('\n') if x.strip()]
+    out = ''
+    for x in lines:
+        out += (' ' if out and re.match(r'[A-Za-z0-9]', out[-1]) and re.match(r'[A-Za-z0-9]', x[0]) else '') + x
+    return out
+
+
+# ---- names ----
+def parts(n):
+    return re.sub(r'[（(][^（）()]*[）)]', '', n), re.findall(r'[（(]([^（）()]*)[）)]', n)
+
+
+def build_names(llm, jp_chars, en_chars, need):
+    """need: CharacterIDs whose name is missing in English. Returns {id: english name} for new ones"""
+    base, tag = {}, {}
+    for cid, j in jp_chars.items():
+        e = en_chars.get(cid)
+        if not e or has_ja(e['CharacterName']):
+            continue
+        jb, jt = parts(j['CharacterName'])
+        eb, et = parts(e['CharacterName'])
+        base.setdefault(jb, Counter())[eb.strip()] += 1
+        if len(jt) == len(et):
+            for a, b in zip(jt, et):
+                tag.setdefault(a, Counter())[b] += 1
+    cache = {}
+
+    def ask(s, what):
+        if s not in cache:
+            ctx = {'name': 'Character name in a Japanese fantasy strategy game whose heroines are based on mythology, history and legends. Output only the name in English.',
+                   'tag': 'Costume or variant label shown in parentheses after a character name in a fantasy game. Output only the label in English.'}[what]
+            cache[s] = clean(llm.translate(s, context=ctx))
+        return cache[s]
+
+    def name(b):
+        if b in base:
+            return base[b].most_common(1)[0][0]
+        if b.endswith('・改'):
+            return name(b[:-2]) + ' Plus'
+        if b.startswith('上級') and b[2:] in base:
+            return 'High ' + name(b[2:])
+        m = re.match(r'^(.+)・(.)$', b)
+        if m and m.group(2) in SOLDIER and (m.group(1) + '・剣') in base:
+            return name(m.group(1) + '・剣').rsplit(' ', 1)[0] + ' ' + SOLDIER[m.group(2)]
+        if '＆' in b:
+            return ' & '.join(name(x) for x in b.split('＆'))
+        return ask(b, 'name')
+
+    def label(t):
+        if t in tag:
+            return tag[t].most_common(1)[0][0]
+        if '/' in t:
+            return '/'.join(label(x) for x in t.split('/'))
+        return ask(t, 'tag')
+    out = {}
+    for cid in need:
+        b, ts = parts(jp_chars[cid]['CharacterName'])
+        out[cid] = name(b) + ''.join(' (%s)' % label(t) for t in ts)
+    return out
+
+
+# ---- skills, engage skills, profiles (translated by text: the same Japanese text gets the same English) ----
+SKILL_COLS = ['FirstSettingValue', 'SecondSettingValue', 'ThirdSettingValue', 'FourthSettingValue', 'FifthSettingValue', 'SixthSettingValue']
+# table -> columns, and rows to leave alone (SkillSettingType 28 uses Japanese names as IDs)
+TEXT_TABLES = [
+    ('Skill/SkillListActive.csv', SKILL_COLS, {'SkillSettingType': ['28']}),
+    ('Skill/SkillListPassive.csv', SKILL_COLS, {'SkillSettingType': ['28']}),
+    ('Skill/SkillListTalent.csv', SKILL_COLS, {'SkillSettingType': ['28']}),
+    ('Engage/EngageSkill.csv', ['EffectDescription'], {}),
+    ('Character/CharacterProfileText.csv', ['ProfileText'], {}),
+    ('Story/StoryList.csv', ['StoryName'], {}),
+    ('Quest/CharacterQuest.csv', ['Name'], {}),
+]
+# Tables of titles (character story episodes and their battles): short, translated like the official titles
+TITLE_TABLES = {'Story/StoryList.csv', 'Quest/CharacterQuest.csv'}
+UNUSED = {'使用しない', '未使用'}  # placeholders, not shown
+# Transparent padding at the end of Japanese skill texts (the English text has none)
+PAD = re.compile(r'<color=#[0-9A-Fa-f]{6}00>[＿_\s]*</color>')
+TAG = re.compile(r'</?color[^>]*>')
+# Fixed terms for skill texts (as in the official English text)
+DESC_GLOSSARY = [('自身を中心とした', 'centered on self'), ('マス', 'squares'), ('味方メイン', 'main ally')]
+SMALL_WORDS = {'a', 'an', 'the', 'of', 'to', 'in', 'on', 'for', 'and', 'or', 'at', 'by', 'with', 'from', 'as'}
+
+
+def title_case(s):
+    w = s.split(' ')
+    return ' '.join(x if (i and x.lower() in SMALL_WORDS) or not x[:1].islower() else x[0].upper() + x[1:] for i, x in enumerate(w))
+
+
+def clean_lines(s):
+    """Like clean(), but keeps the line breaks (skill texts keep them in the English version)"""
+    s = s.translate(FULLWIDTH).replace('\r', '')
+    return '\n'.join(re.sub(r' {2,}', ' ', x).strip() for x in s.split('\n')).strip()
+
+
+def numbers(s):
+    return sorted(re.findall(r'\d+(?:\.\d+)?', s))
+
+
+def turns_ok(ja, en):
+    """Every "N turns" of the Japanese is in the English ("1ターン毎" may become "every turn")"""
+    for n in re.findall(r'(\d+)ターン(?!目)', ja):  # 「Nターン目」 is turn N
+        if not re.search(r'\b%s[- ]turns?\b' % n, en) and not (n == '1' and re.search(r'\b(1|one|a|every|each) turn\b', en)):
+            return False
+    return True
+
+
+def text_cells(jz, ez):
+    """(official pairs {ja: en}, official pairs of short texts {'name'|'title': {ja: en}},
+    {table: {raw ja: (kind, CharacterID)}} still Japanese after the English overlay)"""
+    from build_lang_master import localize_table
+    tm, short, jobs = {}, {'name': {}, 'title': {}}, {}
+    for n, cols, skip in TEXT_TABLES:
+        jt = jz.read(n).decode('utf-8')
+        try:
+            et = ez.read(n).decode('utf-8', errors='replace').lstrip('﻿')
+            loc = localize_table(n, jt, et, []) or jt
+        except KeyError:
+            loc = jt
+        ja, lo = client_records(jt), client_records(loc)
+        h = ja[1][1]
+        ix = {}
+        for i, k in enumerate(h):
+            ix.setdefault(k, i)
+        ci = [i for i, k in enumerate(h) if k in cols]
+        jobs[n] = {}
+        for (_, a), (_, b) in zip(ja[2:], lo[2:]):
+            g = lambda f, k: f[ix[k]] if k in ix and ix[k] < len(f) else ''
+            if any(g(a, k) in v for k, v in skip.items()):
+                continue
+            kind = ('title' if n in TITLE_TABLES else 'name' if g(a, 'SkillSettingType') == '26'
+                    else 'profile' if 'ProfileText' in cols else 'desc')
+            for i in ci:
+                v = a[i] if i < len(a) else ''
+                if not has_ja(v) or v.strip() in UNUSED:
+                    continue
+                w = b[i] if i < len(b) else ''
+                if w.strip() and not has_ja(w):
+                    s = PAD.sub('', v).strip()
+                    # Only pairs whose numbers agree (an overseas row can be an older version of the skill)
+                    if kind != 'profile' and numbers(s) == numbers(w):
+                        short.get(kind, tm).setdefault(s, w.strip())
+                    continue
+                jobs[n].setdefault(v, (kind, g(a, 'CharacterID')))
+    return tm, short, jobs
+
+
+def translate_texts(llm, jz, ez, en_name, limit):
+    tm, short, jobs = text_cells(jz, ez)
+    keys = [k for k in tm if len(k) > 4]
+    grams = {k: set(k[i:i + 2] for i in range(len(k) - 1)) for k in keys}
+
+    def similar(s, k=4):
+        g = set(s[i:i + 2] for i in range(len(s) - 1))
+        sc = sorted(((len(g & grams[x]) / (len(g | grams[x]) or 1), x) for x in keys), reverse=True)
+        return [x for _, x in sc[:k]]
+    short_ctx = {}
+    for kind, what in (('name', 'skill names'), ('title', 'titles of character story episodes')):
+        ex = sorted(short[kind].items())
+        random.Random(1).shuffle(ex)
+        short_ctx[kind] = 'These are %s in a fantasy strategy game. Official examples:\n' % what + '\n'.join('JA: %s\nEN: %s' % e for e in ex[:12])
+    done = 0
+    for n, cells in jobs.items():
+        p, d = load_extra(n, None)
+        d = {'mode': 'text', 'columns': next(c for t, c, _ in TEXT_TABLES if t == n),
+             'skip': next(s for t, _, s in TEXT_TABLES if t == n), 'map': d.get('map', {})}
+        mp = d['map']
+        cnt = Counter()
+        t0 = time.time()
+        for v, (kind, cid) in cells.items():
+            if v in mp and not mp[v].get('_ng') and 'turns' not in mp[v].get('_check', ''):
+                continue
+            if limit and done >= limit:
+                break
+            s = PAD.sub('', v).strip()
+            row = {}
+            off = short[kind].get(s) if kind in short else tm.get(s)
+            if off:
+                row = {'en': off, '_by': 'official'}
+            elif kind == 'name':
+                row = {'en': title_case(clean(llm.translate(s, context=short_ctx['name']))), '_by': 'llm'}
+            elif kind == 'title':
+                row = {'en': clean(llm.translate(s, [g for g in GLOSSARY if g[0] in s], short_ctx['title'])), '_by': 'llm'}
+            elif kind == 'profile':
+                ctx = ('Profile text (legend episode) of %s, a heroine of a Japanese fantasy strategy game based on myths, history and legends. '
+                       'Translate it as natural English prose.' % en_name.get(cid, ''))
+                row = {'en': clean(llm.translate(join_ja(s), [g for g in GLOSSARY if g[0] in s], ctx)), '_by': 'llm'}
+            else:
+                ctx = ('Official translation examples from the same game (follow their terms and style: ATK, DEF, DMG, squares, turns):\n'
+                       + '\n'.join('JA: %s\nEN: %s' % (e.replace('\n', ' / '), tm[e].replace('\n', ' / ')) for e in similar(s)))
+                best = None
+                for temp in (0.0, 0.3, 0.6, 0.8, 1.0):
+                    en = clean_lines(llm.translate(s, [g for g in DESC_GLOSSARY if g[0] in s], ctx, temp))
+                    ok_tag = sorted(TAG.findall(en)) == sorted(TAG.findall(s))
+                    ok_turn = turns_ok(s, en)
+                    ok_nl = en.count('\n') == s.count('\n')
+                    ok_num = numbers(en) == numbers(s)
+                    score = ok_tag * 8 + ok_turn * 4 + ok_nl * 2 + ok_num
+                    if en and not has_ja(en) and (best is None or score > best[0]):
+                        best = (score, en)
+                    if score >= 14:  # numbers may differ ("1マスにつき" -> "per square")
+                        break
+                if best and best[0] >= 8:
+                    row = {'en': best[1], '_by': 'llm'}
+                    if best[0] < 15:
+                        row['_check'] = ' '.join(w for bit, w in ((4, 'turns'), (2, 'newlines'), (1, 'numbers')) if not best[0] & bit)
+                else:
+                    # The color tags got lost: translate without them
+                    en = clean_lines(llm.translate(TAG.sub('', s), (), ctx))
+                    row = {'en': en, '_by': 'llm', '_check': 'color tags removed'}
+            if not row.get('en') or has_ja(row['en']) or '<|plamo' in row['en']:
+                row = {'en': '', '_ng': True}
+            mp[v] = row
+            cnt[row.get('_by', 'ng')] += 1
+            done += 1
+            if done % 20 == 0:
+                save_extra(p, d)
+                print('  %s: %d / %d (%.0f 秒 / s)' % (n, sum(cnt.values()), len(cells), time.time() - t0))
+        save_extra(p, d)
+        print('%s: 対象 %d 文、今回 %s -> %s' % (n, len(cells), dict(cnt), os.path.relpath(p, ROOT)))
+
+
+# ---- scenarios: episode 1 of the character stories (episodes 2 and later are bedroom scenes and are not translated) ----
+EN_ASSETS = os.path.join(ROOT, 'data', 'en_assets')
+SCENARIO_DIR = os.path.join(EN_ASSETS, 'scenario_mt')  # read by tools/build_en_assets.py (shared by the server copies)
+NAME_TAG = '<name></name>'  # the player's name
+
+
+def read_file_info(p):
+    try:
+        with open(p, encoding='utf-8-sig') as f:
+            return {x['Name']: x for x in json.load(f)['List']}
+    except (OSError, ValueError):
+        return {}
+
+
+def scenario_targets(jz):
+    """[(asset name, CharacterID)] of episode-1 scenarios with no English version
+    (not in the English asset list, or the English file is the same as the Japanese one)"""
+    from asset_root import PUBLIC_DIR
+    jp = read_file_info(os.path.join(PUBLIC_DIR, 'pcr', 'fileInfo'))
+    en = read_file_info(os.path.join(EN_ASSETS, 'pcg', 'fileInfo'))
+    out = []
+    for r in table(jz, 'Story/StoryList.csv'):
+        m = re.match(r'^Story_Char_(\w+)_1$', r['StoryId'])
+        n = 'adv/scenario/%s.evsc.bytes' % r['AdvResourceID']
+        if m and n in jp and (n not in en or en[n]['Hash'] == jp[n]['Hash']) and os.path.exists(os.path.join(PUBLIC_DIR, 'pcr', *n.split('/'))):
+            out.append((n, 'Ch' + m.group(1)))
+    return out
+
+
+def official_speakers():
+    """Japanese speaker name => official English, from the episode-1 scenarios that have an English version"""
+    import evsc
+    from asset_root import PUBLIC_DIR
+    jp = read_file_info(os.path.join(PUBLIC_DIR, 'pcr', 'fileInfo'))
+    en = read_file_info(os.path.join(EN_ASSETS, 'pcg', 'fileInfo'))
+    spk = {}
+    for n in jp:
+        ep = os.path.join(EN_ASSETS, 'pcg', *n.split('/'))
+        if not re.match(r'adv/scenario/cs_.*_01\.evsc\.bytes$', n) or n not in en or en[n]['Hash'] == jp[n]['Hash'] or not os.path.exists(ep):
+            continue
+        try:
+            js = evsc.strings(evsc.asset_script(open(os.path.join(PUBLIC_DIR, 'pcr', *n.split('/')), 'rb').read()))
+            es = evsc.strings(evsc.asset_script(open(ep, 'rb').read()))
+        except Exception:
+            continue
+        if [x[:3] for x in js] != [x[:3] for x in es]:
+            continue
+        for a, b in zip(js, es):
+            if a[1] == evsc.MESSAGE and a[2] == 0 and has_ja(a[3]) and not has_ja(b[3]):
+                spk.setdefault(a[3], Counter())[b[3]] += 1
+    return {k: c.most_common(1)[0][0] for k, c in spk.items()}
+
+
+def translate_scenarios(llm, jz, en_name, gl_names, limit):
+    import evsc
+    from asset_root import PUBLIC_DIR
+    targets = scenario_targets(jz)
+    speakers = official_speakers()
+    print('シナリオ / scenarios: 第 1 話で英語版の無いもの %d 本(公式の話者名 %d)' % (len(targets), len(speakers)))
+    spk_ctx = ('Speaker name shown above a line in a story of a fantasy game: a character name, or a role such as a girl or a clerk. '
+               'Output only the English label.')
+    done = 0
+    for n, cid in targets:
+        p = os.path.join(SCENARIO_DIR, n.split('/')[-1].split('.')[0] + '.json')
+        try:
+            with open(p, encoding='utf-8') as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            d = {}
+        d['name'] = n
+        lines = d.setdefault('lines', {})
+        msgs = evsc.messages(evsc.asset_script(open(os.path.join(PUBLIC_DIR, 'pcr', *n.split('/')), 'rb').read()))
+        heroine = en_name.get(cid, '')
+        prev = []
+        cnt = Counter()
+        speaker = ''
+        for i in sorted(msgs):
+            s = msgs[i]
+            key = str(i)
+            is_speaker = (i + 1) in msgs  # the speaker comes right before the line
+            if not has_ja(s):
+                if is_speaker:
+                    speaker = 'Captain' if s == NAME_TAG else s
+                continue
+            old = lines.get(key)
+            if old and old.get('ja') == s and old.get('en') and not old.get('_check'):
+                if is_speaker:
+                    speaker = old['en']
+                else:
+                    prev = (prev + ['%s: %s' % (speaker, old['en'])])[-3:]
+                continue
+            if limit and done >= limit:
+                break
+            if is_speaker:
+                base = parts(s)[0]
+                en = speakers.get(s) or ('???' if set(s) <= set('？?') else None) or gl_names.get(s) or gl_names.get(base)
+                if not en:
+                    en = clean(llm.translate(s, [g for g in GLOSSARY if g[0] in s], spk_ctx))
+                lines[key] = {'ja': s, 'en': en}
+                speaker = en
+                cnt['speaker'] += 1
+                continue
+            ja = join_ja(s.replace('$n', '\n'))
+            gl = [g for g in GLOSSARY if g[0] in ja] + [(a, b) for a, b in gl_names.items() if a in ja]
+            ctx = ('A scene from the character story of %s in a Japanese fantasy strategy game. The player character is the Captain (隊長). '
+                   '%s stands for the player\'s name: keep it exactly as it is. This line is spoken by %s.%s'
+                   % (heroine, NAME_TAG, speaker or 'the narrator', ('\nPrevious lines:\n' + '\n'.join(prev)) if prev else ''))
+            best = None
+            for temp in (0.0, 0.3, 0.6):
+                en = clean(llm.translate(ja, gl[:24], ctx, temp)).replace('……', '...').replace('…', '...')  # as the official text
+                ok = en and not has_ja(en) and '<|plamo' not in en and len(en) < len(ja) * 8 + 40
+                tag_ok = en.count(NAME_TAG) == ja.count(NAME_TAG)
+                if ok and (best is None or tag_ok > best[0]):
+                    best = (tag_ok, en)
+                if ok and tag_ok:
+                    break
+            if best:
+                lines[key] = {'ja': s, 'en': best[1]}
+                if not best[0]:
+                    lines[key]['_check'] = 'name tag'
+                prev = (prev + ['%s: %s' % (speaker, best[1])])[-3:]
+                cnt['line'] += 1
+            else:
+                lines.pop(key, None)
+                cnt['ng'] += 1
+            done += 1
+        os.makedirs(SCENARIO_DIR, exist_ok=True)
+        save_extra(p, d)
+        print('  %s: %s' % (n, dict(cnt)))
+    print('次に / next: python -I tools/build_en_assets.py (英語のアセットに書き込む / writes them into the English assets)')
+
+
+# ---- main ----
+def main(argv):
+    def opt(n, d=None):
+        for i, a in enumerate(argv):
+            if a == n and i + 1 < len(argv):
+                return argv[i + 1]
+            if a.startswith(n + '='):
+                return a.split('=', 1)[1]
+        return d
+    url, exe, model = opt('--url'), opt('--llama-server'), opt('--model')
+    limit = int(opt('--limit', '0') or 0)
+    run = set((opt('--parts') or 'voice,text,scenario').split(','))
+    if not url and not (exe and model):
+        sys.exit(__doc__)
+
+    src = source_guid()
+    jz = open_zip(os.path.join(FILES, src + '.zip'))
+    ez = en_zip()
+    print('元(日本語) / source: files/%s.zip' % src)
+    jp_chars = {r['CharacterID']: r for r in table(jz, 'Character/Character.csv')}
+    en_chars = {r['CharacterID']: r for r in table(ez, 'Character/Character.csv')}
+    jp_voice = table(jz, 'Character/CharacterVoice.csv')
+    en_voice = {(r['CharacterID'], r['Index']): r for r in table(ez, 'Character/CharacterVoice.csv')}
+
+    # Voice rows still Japanese after the English overlay (no English row, or the English row is Japanese too)
+    todo = []
+    for r in jp_voice:
+        e = en_voice.get((r['CharacterID'], r['Index']))
+        if any(has_ja(r[c]) and not (e and e.get(c, '').strip() and not has_ja(e[c])) for c in VOICE_COLS):
+            todo.append(r)
+    # Fixed voice labels: Japanese VoiceName => English, from rows both versions have
+    vname = {}
+    for r in jp_voice:
+        e = en_voice.get((r['CharacterID'], r['Index']))
+        if e and e['VoiceName'] and not has_ja(e['VoiceName']) and has_ja(r['VoiceName']):
+            vname.setdefault(r['VoiceName'], Counter())[e['VoiceName']] += 1
+    vname = {k: c.most_common(1)[0][0] for k, c in vname.items()}
+
+    server = None
+    if not url:
+        print('llama-server を起動します / starting llama-server ...')
+        server, url = start_server(exe, model)
+    llm = Llm(url)
+    try:
+        # 1. names
+        np_, nd = load_extra('Character/Character.csv', ['CharacterID'])
+        need_ids = {r['CharacterID'] for r in todo}
+        need_ids |= {cid for cid in jp_chars if has_ja(jp_chars[cid]['CharacterName'])
+                     and (cid not in en_chars or has_ja(en_chars[cid]['CharacterName']))}
+        new = [cid for cid in sorted(need_ids) if cid not in nd['rows']]
+        if new:
+            for cid, n in build_names(llm, jp_chars, en_chars, new).items():
+                nd['rows'][cid] = {'CharacterName': n, '_ja': jp_chars[cid]['CharacterName']}
+            save_extra(np_, nd)
+        print('名前 / names: %d 件(新規 %d) -> %s' % (len(nd['rows']), len(new), os.path.relpath(np_, ROOT)))
+        if '--names-only' in argv:
+            return 0
+
+        # English name of each character, and Japanese base name => English base name for the glossary
+        en_name = {}
+        gl_names = {}
+        for cid, j in jp_chars.items():
+            e = nd['rows'].get(cid, {}).get('CharacterName')
+            if not e and cid in en_chars and not has_ja(en_chars[cid]['CharacterName']):
+                e = en_chars[cid]['CharacterName']
+            if e:
+                en_name[cid] = e
+                jb, eb = parts(j['CharacterName'])[0], parts(e)[0].strip()
+                if len(jb) >= 2 and eb:
+                    gl_names.setdefault(jb, eb)
+
+        # 2. voice lines
+        vp, vd = load_extra('Character/CharacterVoice.csv', ['CharacterID', 'Index'])
+        if '--redo-voice' in argv:
+            vd['rows'] = {}
+        done = ng = 0
+        t0 = time.time()
+        for r in (todo if 'voice' in run else []):
+            k = r['CharacterID'] + '|' + r['Index']
+            h = src_hash(*(r[c] for c in VOICE_COLS))
+            if vd['rows'].get(k, {}).get('_src') == h and not vd['rows'][k].get('_ng'):
+                continue
+            if limit and done >= limit:
+                break
+            speaker = en_name.get(r['CharacterID'], '')
+            label = vname.get(r['VoiceName'], r['VoiceName'])
+            ctx = ('Speaker: %s, a heroine of a Japanese fantasy strategy game. This is her voice line "%s", spoken to the player, '
+                   'whom she calls 隊長 (Captain). Translate it as natural spoken English dialogue that keeps her personality.' % (speaker, label))
+            row = {'_src': h}
+            if label and not has_ja(label):
+                row['VoiceName'] = label
+            bad = False
+            for c in VOICE_COLS:
+                ja = join_ja(r[c])
+                if not has_ja(ja):
+                    continue
+                gl = [g for g in GLOSSARY if g[0] in ja] + [(a, b) for a, b in gl_names.items() if a in ja]
+                en = ''
+                for temp in (0.0, 0.3, 0.6):
+                    en = clean(llm.translate(ja, gl[:24], ctx, temp))
+                    if en and not has_ja(en) and '<|plamo' not in en and len(en) < len(ja) * 8 + 40:
+                        break
+                    en = ''
+                if en:
+                    row[c] = en
+                else:
+                    bad = True
+            if bad:
+                row['_ng'] = True
+                ng += 1
+            vd['rows'][k] = row
+            done += 1
+            if done % 20 == 0:
+                save_extra(vp, vd)
+                print('  %d / %d (%.0f 秒 / s)' % (done, len(todo), time.time() - t0))
+        if 'voice' in run:
+            save_extra(vp, vd)
+            print('ボイス / voice: 対象 %d 行、今回訳した %d 行、訳せなかった欄のある行 %d -> %s' % (len(todo), done, ng, os.path.relpath(vp, ROOT)))
+
+        # 3. skills, engage skills, profiles (by text)
+        if 'text' in run:
+            translate_texts(llm, jz, ez, en_name, limit)
+
+        # 4. episode 1 of the character stories
+        if 'scenario' in run:
+            translate_scenarios(llm, jz, en_name, gl_names, limit)
+        print('次に / next: python -I tools/build_lang_master.py')
+    finally:
+        if server:
+            server.terminate()
+            try:
+                server.wait(10)
+            except Exception:
+                server.kill()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

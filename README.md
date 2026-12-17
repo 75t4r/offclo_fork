@@ -147,6 +147,24 @@ offclo/
 The server uses the pack while `"language"` in `data/config.json` is `"en"`, the default. With `"ja"`, it serves the original Japanese files.
 After installing the pack or switching the language, reload the game. If the old screens still show, clear the browser cache.
 
+#### Machine translation of text the English version never had (optional)
+
+The English service ended before some characters were released, so their text stays in Japanese.
+`tools/translate_en_extra.py` translates it with a local LLM: names, voice lines, skill names and descriptions, engage skills, profiles (legend episodes), and character story titles.
+It uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) with the PLaMo 3 Translate model (GGUF), which runs on a GPU with about 8 GB of memory or more.
+
+```
+python -I tools/translate_en_extra.py --llama-server <path>/llama-server.exe --model <path>/plamo-3-translate-8b-Q4_K_M.gguf --names-only
+python -I tools/translate_en_extra.py --llama-server <path>/llama-server.exe --model <path>/plamo-3-translate-8b-Q4_K_M.gguf --parts voice,text
+python -I tools/build_lang_master.py
+```
+
+Check the names in `data/en_extra/Character/Character.json` after the first command; the second one uses them.
+The translations are saved in `data/en_extra/` (you can edit them by hand), and `tools/build_lang_master.py` puts them into the English master data.
+Skill texts follow the wording of the official English text: an identical official translation is used when there is one, and similar official translations are given to the model as examples.
+Long voice lines are shown with a smaller font so that they fit in the 4-line speech balloon.
+`--parts scenario` translates episode 1 of the character stories that have no English version (episodes 2 and later are not translated), into `data/en_assets/scenario_mt/`, for building the English UI pack.
+
 ### 3. Edit the hosts file
 
 Open `C:\Windows\System32\drivers\etc\hosts` in a text editor started **as administrator**, and add these lines:

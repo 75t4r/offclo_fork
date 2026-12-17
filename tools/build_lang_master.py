@@ -10,6 +10,9 @@ How it works:
     Columns replaced: those where the Japanese value contains Japanese (kana/kanji) and the English value is non-empty and contains no Japanese.
     ID-like columns (no Japanese) are not changed. Columns that use Japanese values as IDs are checked with the --dry-run list and added to EXCLUDE.
 
+    Text the overseas version lacks can be filled with machine translations in data/en_extra/ (tools/translate_en_extra.py,
+    character names and voice lines). They are applied after the overseas master, only to cells still in Japanese.
+
     The built zip is files/<ID>.zip. Which source zip it was built from is written to data/lang_masters.json.
     The server looks at "language": "en" in data/config.json and serves the English version matching the current masterGuid (no restart needed;
     the game reloads master data when restarted from the title screen).
@@ -69,6 +72,15 @@ SKIP_ROW = {'SkillSettingType': {'28'}}
 # Tables where the overseas table is used whole because rows cannot be matched (read-only tables whose rows are not referenced by other tables)
 #   DownloadTips: loading screen TIPS. Row count and titles differ between the Japanese and overseas versions
 WHOLE_TABLE = {'GroundRule/DownloadTips.csv'}
+
+# Language -> folder with extra translations for text the overseas master lacks (made by tools/translate_en_extra.py).
+# <folder>/<table path>.json = {"key": [column names], "rows": {"value|value": {column: text}}}. Applied after the overseas master,
+# only to cells still in Japanese. Keys starting with "_" are notes
+EXTRAS = {'en': os.path.join(ROOT, 'data', 'en_extra')}
+# Voice lines: the speech balloon (Alter.UI.CharacterVoiceWindowBehaviour, TextMeshPro) shows only 4 lines and does not grow.
+# Lines longer than this many characters get a <size=N%> rich text tag so that they fit (smaller font for longer lines, at least 60%).
+# The Japanese lines are at most about 20 full-width characters x 4 lines, which is about 37-40 English characters x 4 lines
+VOICE_FIT = {'en': ('Character/CharacterVoice.csv', ('VoiceText', 'VoiceText2', 'VoiceText3'), 145)}
 
 JA = re.compile(r'[\u3040-\u30ff\u3400-\u9fff\uff01-\uff60]')
 
@@ -245,6 +257,73 @@ def localize_table(name, jp_text, en_text, report):
     return '\n'.join(out)
 
 
+def apply_extra(text, extra):
+    """Overlay the extra translations on one table. Returns (new text or None, number of cells)"""
+    recs = client_records(text)
+    if len(recs) < 3:
+        return None, 0
+    ix = {}
+    for i, h in enumerate(recs[1][1]):
+        ix.setdefault(h, i)
+    out = [raw for raw, _ in recs[:2]]
+    cnt = 0
+    if extra.get('mode') == 'text':
+        # {"mode": "text", "columns": [...], "skip": {column: [values]}, "map": {Japanese text: {"en": English}}}
+        mp = extra.get('map', {})
+        cols = [i for i, h in enumerate(recs[1][1]) if h in extra.get('columns', [])]
+        skip = extra.get('skip', {})
+        for raw, f in recs[2:]:
+            if any(k in ix and ix[k] < len(f) and f[ix[k]] in v for k, v in skip.items()):
+                out.append(raw)
+                continue
+            nf = list(f)
+            for i in cols:
+                e = (mp.get(nf[i]) or {}).get('en', '') if i < len(nf) and has_ja(nf[i]) else ''
+                if isinstance(e, str) and e.strip() and not has_ja(e):
+                    nf[i] = e
+                    cnt += 1
+            out.append(write_record(nf) if nf != f else raw)
+        return ('\n'.join(out) if cnt else None), cnt
+    if any(k not in ix for k in extra.get('key', [])):
+        return None, 0
+    rows = extra.get('rows', {})
+    for raw, f in recs[2:]:
+        row = rows.get('|'.join(f[ix[k]] if ix[k] < len(f) else '' for k in extra['key']))
+        if row:
+            nf = list(f)
+            changed = False
+            for c, v in row.items():
+                if c.startswith('_') or c not in ix or not isinstance(v, str) or not v.strip() or has_ja(v):
+                    continue
+                i = ix[c]
+                if i < len(nf) and has_ja(nf[i]):
+                    nf[i] = v
+                    changed = True
+                    cnt += 1
+            if changed:
+                out.append(write_record(nf))
+                continue
+        out.append(raw)
+    return ('\n'.join(out) if cnt else None), cnt
+
+
+def fit_voice(text, cols, limit):
+    """Put a <size=N%> tag in front of long lines. Returns (new text or None, number of lines)"""
+    recs = client_records(text)
+    ci = [i for i, h in enumerate(recs[1][1]) if h in cols]
+    out = [raw for raw, _ in recs[:2]]
+    cnt = 0
+    for raw, f in recs[2:]:
+        nf = list(f)
+        for i in ci:
+            v = nf[i] if i < len(nf) else ''
+            if len(v) > limit and not has_ja(v) and not v.startswith('<size'):
+                nf[i] = '<size=%d%%>' % max(60, int(100 * (limit / len(v)) ** 0.5)) + v
+                cnt += 1
+        out.append(write_record(nf) if nf != f else raw)
+    return ('\n'.join(out) if cnt else None), cnt
+
+
 # ---- settings ----
 def load_json(p, default):
     try:
@@ -311,7 +390,36 @@ def main(argv):
         if r is not None:
             changed[n] = r
 
-    total = 0
+    # Extra translations (data/<lang>_extra/): text of characters/events the overseas version does not have
+    extra_total = 0
+    xdir = EXTRAS.get(lang)
+    if xdir and os.path.isdir(xdir):
+        jnames = set(jz.namelist())
+        for dp, _, fs in os.walk(xdir):
+            for fn in sorted(fs):
+                if not fn.endswith('.json'):
+                    continue
+                n = os.path.relpath(os.path.join(dp, fn), xdir).replace(os.sep, '/')[:-5] + '.csv'
+                if n not in jnames:
+                    continue
+                extra = load_json(os.path.join(dp, fn), None)
+                if not extra:
+                    continue
+                r, cnt = apply_extra(changed.get(n) or jz.read(n).decode('utf-8'), extra)
+                if r is not None:
+                    changed[n] = r
+                    extra_total += cnt
+                    print('%s: 追加の訳 / extra translations %d 項目 (%s)' % (n, cnt, os.path.relpath(os.path.join(dp, fn), ROOT)))
+
+    if lang in VOICE_FIT:
+        n, cols, limit = VOICE_FIT[lang]
+        if n in jz.namelist():
+            r, cnt = fit_voice(changed.get(n) or jz.read(n).decode('utf-8'), cols, limit)
+            if r is not None:
+                changed[n] = r
+                print('%s: 長いセリフの文字を小さくする / smaller font for long lines: %d' % (n, cnt))
+
+    total = extra_total
     for item in report:
         if item[1] is None:
             print('  [突き合わせる列なし] %s' % item[0])
