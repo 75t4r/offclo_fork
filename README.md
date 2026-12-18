@@ -225,13 +225,13 @@ To stop the server, close the window or press `Ctrl+C`.
 
 When a new version of the server is released, update it like this. You do not need to download the assets again.
 
-1. Install [Git for Windows](https://gitforwindows.org/) if you do not have it yet. The default options are fine. You may already have it, because it also provides OpenSSL for the certificates.
-2. Stop the server (close its window).
-3. Double-click `update.bat` in the `offclo` folder. It downloads the latest version and shows what changed.
-4. When it says `Update complete`, start the server again with `server_start.bat`.
+1. Stop the server (close its window).
+2. Double-click `update.bat` in the `offclo` folder. It downloads the latest version.
+3. When it says `Update complete`, start the server again with `server_start.bat`.
 
-This works the same whether you downloaded the ZIP or used `git clone`. The first time, a ZIP folder is linked to GitHub automatically.
-If your folder has no `update.bat` (older downloads do not include it), download the ZIP of this repository once more and copy only `update.bat` and `tools/update.js` into your `offclo` folder. Then run `update.bat`.
+You do not need to know Git or use the command line. If [Git for Windows](https://gitforwindows.org/) is installed (it also provides OpenSSL for the certificates, so you may already have it), `update.bat` uses it and shows what changed. Without Git, it downloads the latest version as a ZIP file from GitHub instead.
+This works the same whether you downloaded the ZIP or used `git clone`.
+If your folder has no `update.bat` (older downloads do not include it), or an older `update.bat` says that Git is not installed, download the ZIP of this repository once more and copy only `update.bat` and `tools/update.js` into your `offclo` folder. Then run `update.bat`.
 
 | Kept | Replaced with the latest version |
 |---|---|
