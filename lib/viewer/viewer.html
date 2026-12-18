@@ -89,6 +89,18 @@
   #logoView { --logobg: #2b2f3a; position: fixed; inset: 0; z-index: 20; background: var(--logobg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: zoom-out; padding: 16px; }
   #logoView img { max-width: 94vw; max-height: 82vh; object-fit: contain; }
   #logoView .cap { color: #fff; background: #0008; padding: 4px 12px; border-radius: 8px; font-size: .9rem; }
+  #bgmStage { overflow: auto; padding: 18px 20px; background: var(--bg); }
+  #bgmControls { max-width: 720px; display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+  #bgmControls #bgmPlay { min-width: 44px; }
+  #bgmSeek { flex: 1; min-width: 120px; }
+  #bgmTime { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .88rem; white-space: nowrap; }
+  #bgmLoopRow { max-width: 720px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 14px; color: var(--muted); font-size: .88rem; }
+  #bgmInfo { max-width: 720px; }
+  #bgmInfo h2 { font-size: 1.1rem; margin: 0 0 2px; }
+  #bgmInfo .sub { color: var(--muted); font-size: .88rem; }
+  #bgmInfo h3 { font-size: .9rem; margin: 16px 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--line); color: var(--muted); }
+  #bgmInfo ul { margin: 0; padding-left: 1.2em; font-size: .9rem; }
+  #bgmInfo .none { color: var(--muted); font-size: .9rem; }
   @media (max-width: 760px) { .layout { grid-template-columns: 1fr; grid-template-rows: 220px 1fr; } aside { border-right: 0; border-bottom: 1px solid var(--line); } }
   /* ?embed=1: shown inside another page (character release order). Hide the header and the list */
   body.embed header, body.embed aside { display: none; }
@@ -100,7 +112,7 @@
 <header>
   <h1 data-ja="キャラビューア">Character Viewer</h1>
   <a href="/admin/" data-ja="← 管理ページ">← Admin page</a>
-  <nav class="tabs"><button id="tabChars" class="on" data-ja="キャラ">Characters</button><button id="tabStill">CG</button><button id="tabBack" data-ja="背景">Backgrounds</button><button id="tabTitle" data-ja="タイトル">Title screens</button><button id="tabLogo" data-ja="ロゴ">Logos</button></nav>
+  <nav class="tabs"><button id="tabChars" class="on" data-ja="キャラ">Characters</button><button id="tabStill">CG</button><button id="tabBack" data-ja="背景">Backgrounds</button><button id="tabTitle" data-ja="タイトル">Title screens</button><button id="tabLogo" data-ja="ロゴ">Logos</button><button id="tabBgm">BGM</button></nav>
   <span style="color:var(--muted);font-size:.85rem" data-ja="このPCからだけ使えます">Only available from this PC</span>
 </header>
 <div class="layout">
@@ -114,6 +126,10 @@
       <div class="row" id="logoFilters" hidden>
         <select id="fLogoKind"><option value="" data-ja="種類: すべて">Type: all</option><option value="event" data-ja="イベント">Event</option><option value="title" data-ja="タイトル画面">Title screen</option><option value="other" data-ja="その他">Other</option></select>
         <select id="fLogoBg"><option value="#2b2f3a" data-ja="背景: 暗い">Background: dark</option><option value="#ffffff" data-ja="背景: 白">Background: white</option><option value="#8a8f98" data-ja="背景: グレー">Background: gray</option><option value="#00b140" data-ja="背景: 緑">Background: green</option></select>
+      </div>
+      <div class="row" id="bgmFilters" hidden>
+        <select id="fBgmKind"><option value="" data-ja="種類: すべて">Type: all</option><option value="page" data-ja="画面・マイページ">Screens / My Page</option><option value="battle" data-ja="バトル">Battle</option><option value="scene" data-ja="シーン(ストーリー)">Scenes (story)</option></select>
+        <select id="fBgmName"><option value="" data-ja="曲名: すべて">Name: all</option><option value="named" data-ja="曲名あり">With a name</option><option value="unnamed" data-ja="曲名なし">Without a name</option></select>
       </div>
       <div class="row" id="titleFilters" hidden>
         <select id="fTitleKind"><option value="" data-ja="種類: すべて">Type: all</option><option value="event" data-ja="イベント">Event</option><option value="anniversary" data-ja="周年">Anniversary</option><option value="other" data-ja="その他">Other</option></select>
@@ -170,6 +186,23 @@
       <button id="titleZoomReset" data-ja="倍率を戻す">Reset zoom</button>
       <span id="titleBgmNote" style="color:var(--danger);font-size:.85rem"></span>
       <div id="titleNote"></div>
+    </div>
+    <div class="toolbar" id="bgmBar" hidden>
+      <span id="bgmName" style="font-weight:600" data-ja="曲を選んでください">Select a track</span>
+      <span class="stepper"><button id="bgmPrev" title="Previous track (↑ key)" data-ja-title="前の曲(↑ キー)" aria-label="Previous track" data-ja-aria-label="前の曲" disabled>▲</button><button id="bgmNext" title="Next track (↓ key)" data-ja-title="次の曲(↓ キー)" aria-label="Next track" data-ja-aria-label="次の曲" disabled>▼</button></span>
+      <label title="What happens when a track ends. Repeat loops at the game's loop point (after the intro) like in the game. Play all and Once play the track to its end once." data-ja-title="曲が終わったときの動き。リピートは、ゲームと同じく、ループ位置(イントロの後)に戻って繰り返す。連続再生と1回だけは、曲の終わりまで1回再生する"><span data-ja="再生">Playback</span> <select id="bgmRepeat"><option value="one" data-ja="1曲リピート">Repeat track</option><option value="next" data-ja="連続再生(一覧の順)">Play all (list order)</option><option value="stop" data-ja="1回だけ">Once</option></select></label>
+      <a id="bgmSave" download style="text-decoration:none"><button type="button" id="bgmSaveBtn" disabled title="Save the extracted audio (AAC, .m4a)" data-ja-title="取り出した音声(AAC、.m4a)を保存" data-ja="m4a保存">Save m4a</button></a>
+      <span id="bgmNote" style="color:var(--danger);font-size:.85rem"></span>
+    </div>
+    <div class="stage" id="bgmStage" hidden>
+      <div id="bgmControls">
+        <button id="bgmPlay" disabled aria-label="Play" data-ja-aria-label="再生">▶</button>
+        <input id="bgmSeek" type="range" min="0" max="1" step="0.01" value="0" disabled aria-label="Position" data-ja-aria-label="再生位置">
+        <span id="bgmTime">0:00.00 / 0:00.00</span>
+        <label style="display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.88rem"><span data-ja="音量">Volume</span> <input id="bgmVol" type="range" min="0" max="1" step="0.05" value="0.5" style="width:80px"></label>
+      </div>
+      <div id="bgmLoopRow"><span id="bgmLoopInfo"></span><button id="bgmSeam" disabled title="Play from 5 seconds before the loop end, to hear the loop seam" data-ja-title="ループの終わりの5秒前から再生して、つなぎ目を確かめる" data-ja="ループのつなぎ目を聴く">Hear the loop seam</button></div>
+      <div id="bgmInfo"><p class="none" data-ja="左の一覧から曲を選ぶと、音声を取り出して再生します(初回は1〜2秒かかります)。">Select a track from the list on the left to extract and play it (the first time takes 1–2 seconds).</p></div>
     </div>
     <div class="stage" id="spineStage"><canvas id="c"></canvas><div id="detail" hidden></div></div>
     <div class="stage" id="logoStage" hidden><div id="logoGrid"></div></div>
@@ -464,7 +497,8 @@
     const tag = (document.activeElement && document.activeElement.tagName) || '';
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     e.preventDefault();
-    if (mode === 'chars') stepAnim(e.key === 'ArrowUp' ? -1 : 1); else stepImage(e.key === 'ArrowUp' ? -1 : 1);
+    const d = e.key === 'ArrowUp' ? -1 : 1;
+    if (mode === 'chars') stepAnim(d); else if (mode === 'bgm') stepBgm(d); else stepImage(d);
   });
   $('#anim').addEventListener('change', (e) => play(e.target.value));
   $('#loop').addEventListener('change', () => { if ($('#anim').value) play($('#anim').value); });
@@ -486,7 +520,7 @@
   ['q', 'fKind', 'fRarity'].forEach((id) => $('#' + id).addEventListener('input', () => renderList()));
 
   // ================= CG (stills) and backgrounds =================
-  let mode = 'chars';            // 'chars' | 'still' | 'back' | 'title' | 'logo'
+  let mode = 'chars';            // 'chars' | 'still' | 'back' | 'title' | 'logo' | 'bgm'
   const images = { still: null, back: null };  // List (fetched when first opened)
   let imgCur = null;             // Selected image
   let imgView = { x: 0, y: 0, scale: 1, w: 0, h: 0 };
@@ -494,7 +528,7 @@
   let jobTimer = null;
   const ROLE = { 'クライマックス用': T('サムネイル', 'Thumbnail'), 'ムービー後': T('スチル', 'Still') };
 
-  function renderList() { if (mode === 'chars') renderCharList(); else if (mode === 'title') renderTitleList(); else if (mode === 'logo') renderLogoGrid(); else renderImageList(); }
+  function renderList() { if (mode === 'chars') renderCharList(); else if (mode === 'title') renderTitleList(); else if (mode === 'logo') renderLogoGrid(); else if (mode === 'bgm') renderBgmList(); else renderImageList(); }
 
   function visibleImages() {
     const q = $('#q').value.trim().toLowerCase();
@@ -527,11 +561,14 @@
     if (mode === next) return;
     mode = next;
     if (mode !== 'title') pauseBgm(); // Stop the BGM when leaving the title tab
+    else jukebox.pause();             // The BGM tab's track keeps playing in other tabs, but not over the title screen's BGM
     $('#tabChars').classList.toggle('on', mode === 'chars');
     $('#tabStill').classList.toggle('on', mode === 'still');
     $('#tabBack').classList.toggle('on', mode === 'back');
     $('#tabTitle').classList.toggle('on', mode === 'title');
     $('#tabLogo').classList.toggle('on', mode === 'logo');
+    $('#tabBgm').classList.toggle('on', mode === 'bgm');
+    $('#bgmBar').hidden = $('#bgmStage').hidden = $('#bgmFilters').hidden = mode !== 'bgm';
     $('#logoStage').hidden = $('#logoFilters').hidden = mode !== 'logo';
     $('#list').hidden = mode === 'logo';
     $('#charFilters').hidden = mode !== 'chars';
@@ -544,6 +581,13 @@
       info(T('ロゴの一覧です。クリックで、大きく表示します(Esc または、もう一度クリックで閉じる)。', 'All logos. Click one to enlarge it (Esc or another click closes it).'));
       await loadLogos();
       renderLogoGrid();
+      return;
+    }
+    if (mode === 'bgm') {
+      $('#q').placeholder = T('曲名・ID・イベント名で検索', 'Search by track name, ID or event name');
+      info(T('ゲームの BGM です。曲名は、マイページの BGM アイテムの名前。選ぶと、音声を取り出して再生します。ほかのタブに移っても、再生は続きます(タイトルタブでは止まります)。', 'Game BGM. Track names are the names of the My Page BGM items. Select one to extract and play it. Playback continues in other tabs (it stops on the Title screens tab).'));
+      await loadBgmTab();
+      renderBgmList();
       return;
     }
     if (mode === 'title') {
@@ -674,6 +718,7 @@
   $('#tabBack').addEventListener('click', () => setMode('back'));
   $('#tabTitle').addEventListener('click', () => setMode('title'));
   $('#tabLogo').addEventListener('click', () => setMode('logo'));
+  $('#tabBgm').addEventListener('click', () => setMode('bgm'));
 
   // Bulk conversion (runs in the background on the server; here we only show progress)
   async function pollJob(once) {
@@ -971,22 +1016,101 @@
     drawTitleLogos(g);
     trenderer.end();
   }
-  // ---- title BGM (on/off toggle. Loop points are not read; the whole track repeats) ----
-  // The BGM is in a CRI cue sheet (.acb). The waveforms inside are MP4 (AAC), so they are extracted and played directly with <audio>.
-  const bgmAudio = new Audio();
+  // ---- BGM player with the game's loop points (Web Audio) ----
+  // extract_bgm.py writes the loop points of the ACB (LoopStart / LoopEnd, in samples) to <ID>.json. Most tracks have an intro,
+  // then loop from LoopStart to the end. <audio loop> can only return to the very beginning, so the decoded audio is played with
+  // an AudioBufferSourceNode, which loops at the exact sample.
+  // The AAC decoder output starts with 2112 samples of encoder delay (the MP4 edit list does not skip it), so positions from
+  // the ACB are shifted by that much. The decoded length matched "2112 + NumSamples + padding to the frame" on the tracks checked.
+  const AAC_PRIMING = 2112;
+  let audioCtx = null;
+  const audioContext = () => (audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)());
+  function makeLoopPlayer() {
+    const p = { url: '', buf: null, meta: null, loop: true, playing: false, onended: null, volume: 1 };
+    let src = null, gain = null, startedAt = 0, startPos = 0, token = 0;
+    const lead = () => AAC_PRIMING / ((p.meta && p.meta.rate) || 44100);   // Encoder delay in seconds
+    p.duration = () => (p.meta && p.meta.samples ? p.meta.samples / p.meta.rate : p.buf ? p.buf.duration - lead() : 0);
+    // Loop region in track time (seconds). Without loop points the whole track repeats
+    p.region = () => {
+      const m = p.meta;
+      if (m && m.loop && m.loop.end > m.loop.start) return [m.loop.start / m.rate, m.loop.end / m.rate];
+      return [0, p.duration()];
+    };
+    p.hasLoopPoints = () => !!(p.meta && p.meta.loop && (p.meta.loop.start > 0 || p.meta.loop.end < p.meta.samples));
+    p.time = () => {
+      if (!p.playing) return startPos;
+      let t = startPos + audioCtx.currentTime - startedAt;
+      const [a, b] = p.region();
+      if (p.loop && t >= b && b > a) t = a + (t - a) % (b - a);
+      return Math.min(t, p.duration());
+    };
+    function stopSource() {
+      if (!src) return;
+      src.onended = null;
+      try { src.stop(); } catch (e) { /* already stopped */ }
+      src.disconnect();
+      src = null;
+    }
+    // Load a track (decoded once; the previous track is released)
+    p.load = async (url, meta) => {
+      const my = ++token;
+      p.pause(); startPos = 0;
+      if (p.url === url && p.buf) { p.meta = meta; return true; }
+      const ctx = audioContext();
+      const data = await (await fetch(url)).arrayBuffer();
+      const buf = await ctx.decodeAudioData(data);
+      if (my !== token) return false;   // Another track was chosen meanwhile
+      p.url = url; p.buf = buf; p.meta = meta;
+      return true;
+    };
+    p.play = async (from) => {
+      if (!p.buf) return;
+      const ctx = audioContext();
+      if (ctx.state === 'suspended') await ctx.resume();
+      stopSource();
+      if (!gain) { gain = ctx.createGain(); gain.connect(ctx.destination); }
+      gain.gain.value = p.volume;
+      if (from != null) startPos = from;
+      if (startPos >= p.duration()) startPos = 0;
+      src = ctx.createBufferSource();
+      src.buffer = p.buf;
+      src.connect(gain);
+      const [a, b] = p.region();
+      if (p.loop) { src.loop = true; src.loopStart = a + lead(); src.loopEnd = b + lead(); }
+      const me = src;
+      src.onended = () => { if (src !== me) return; src = null; p.playing = false; startPos = 0; if (p.onended) p.onended(); };
+      startedAt = ctx.currentTime;
+      // Without looping, stop at the end of the track (not at the padding after it)
+      if (p.loop) src.start(0, startPos + lead()); else src.start(0, startPos + lead(), Math.max(0, p.duration() - startPos));
+      p.playing = true;
+    };
+    p.pause = () => { if (p.playing) { startPos = p.time(); p.playing = false; } stopSource(); };
+    p.seek = (t) => { const was = p.playing; p.pause(); startPos = Math.max(0, Math.min(t, p.duration())); if (was) p.play(); };
+    p.setLoop = (on) => { if (p.loop === on) return; const was = p.playing; p.pause(); p.loop = on; if (was) p.play(); };
+    p.setVolume = (v) => { p.volume = v; if (gain) gain.gain.value = v; };
+    return p;
+  }
+  // Loop info of an extracted track (null if the .json has none: the whole track then repeats)
+  async function bgmMeta(id) {
+    try { const j = await (await fetch(`/admin/viewer-data/bgm/${encodeURIComponent(id)}.json`, { cache: 'no-store' })).json(); return (j.waves || [])[0] || null; } catch (e) { return null; }
+  }
+  const fmtTime = (t) => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
+
+  // ---- title BGM (on/off toggle. Loops at the game's loop points) ----
+  // The BGM is in a CRI cue sheet (.acb). The waveforms inside are MP4 (AAC), so they are extracted and played in the browser.
+  const bgmAudio = makeLoopPlayer();
   window.__titleBgm = bgmAudio;   // For checking behavior (lets the playback state be seen from developer tools)
-  bgmAudio.loop = true;
   let bgmList = null;       // Local BGM list ([{ id, extracted }])
   let bgmOn = true, bgmId = '';
   try { bgmOn = localStorage.getItem('titleBgmOn') !== '0'; const v = localStorage.getItem('titleBgmVol'); if (v != null) $('#titleVol').value = v; } catch (e) { /* in environments that cannot save, keep the default */ }
-  bgmAudio.volume = Number($('#titleVol').value);
+  bgmAudio.setVolume(Number($('#titleVol').value));
   function renderBgmButton() { const b = $('#titleBgmToggle'); b.textContent = 'BGM: ' + (bgmOn ? T('オン', 'on') : T('オフ', 'off')); b.classList.toggle('on', bgmOn); }
   function pauseBgm() { bgmAudio.pause(); }
   async function playBgm() {
     if (!bgmOn || !bgmId) { bgmAudio.pause(); $('#titleBgmNote').textContent = ''; return; }
     const src = `/admin/viewer-data/bgm/${encodeURIComponent(bgmId)}.m4a`;
     try {
-      if (!bgmAudio.src.endsWith(src)) {
+      if (bgmAudio.url !== src) {
         const b = bgmList && bgmList.find((x) => x.id === bgmId);
         if (!b || !b.extracted) {
           $('#titleBgmNote').textContent = T('BGM を取り出しています…', 'Extracting the BGM…');
@@ -995,9 +1119,11 @@
           if (b) b.extracted = true;
         }
         if (bgmId !== (($('#titleBgm') || {}).value || '')) return; // Changed to another track while extracting
-        bgmAudio.src = src;
+        $('#titleBgmNote').textContent = T('読み込み中…', 'Loading…');
+        if (!(await bgmAudio.load(src, await bgmMeta(bgmId)))) return;
+        if (bgmId !== (($('#titleBgm') || {}).value || '') || mode !== 'title' || !bgmOn) return;
       }
-      await bgmAudio.play();
+      if (!bgmAudio.playing) await bgmAudio.play();
       $('#titleBgmNote').textContent = '';
     } catch (e) {
       $('#titleBgmNote').textContent = T('再生できませんでした: ', 'Cannot play: ') + (e.name === 'NotAllowedError' ? T('ブラウザが自動再生を止めました。画面を一度クリックしてから、BGM を入れ直してください', 'the browser blocked autoplay. Click the page once, then turn the BGM on again') : e.message);
@@ -1034,8 +1160,145 @@
   }
   $('#titleBgmToggle').addEventListener('click', () => { bgmOn = !bgmOn; try { localStorage.setItem('titleBgmOn', bgmOn ? '1' : '0'); } catch (e) { /* failure to save does not affect behavior */ } renderBgmButton(); playBgm(); });
   $('#titleBgm').addEventListener('change', (e) => { bgmId = e.target.value; playBgm(); });
-  $('#titleVol').addEventListener('input', (e) => { bgmAudio.volume = Number(e.target.value); try { localStorage.setItem('titleBgmVol', e.target.value); } catch (x) { /* same as above */ } });
+  $('#titleVol').addEventListener('input', (e) => { bgmAudio.setVolume(Number(e.target.value)); try { localStorage.setItem('titleBgmVol', e.target.value); } catch (x) { /* same as above */ } });
   renderBgmButton();
+
+  // ---- BGM tab (jukebox) ----
+  // Same audio as the title BGM: the CRI cue sheet (.acb) holds MP4 (AAC), which is extracted on first use.
+  // Repeat loops at the game's loop points (makeLoopPlayer).
+  const jukebox = makeLoopPlayer();
+  window.__jukebox = jukebox;   // For checking behavior from developer tools
+  let bgmTab = null;            // [{ id, extracted, title, titleFrom, mypage, events, uses }]
+  let bgmTabCur = null, bgmTabToken = 0, bgmSeeking = false;
+  const BGM_KIND = { page: T('画面・マイページ', 'Screens / My Page'), battle: T('バトル', 'Battle'), scene: T('シーン', 'Scene') };
+  const bgmKind = (id) => (/^bgm_([a-z]+)_/.exec(id) || [])[1] || '';
+  try {
+    const v = localStorage.getItem('bgmTabVol'); if (v != null) $('#bgmVol').value = v;
+    const r = localStorage.getItem('bgmTabRepeat'); if (r) $('#bgmRepeat').value = r;
+  } catch (e) { /* keep the defaults */ }
+  jukebox.setVolume(Number($('#bgmVol').value));
+  jukebox.loop = $('#bgmRepeat').value === 'one';
+  async function loadBgmTab() {
+    if (bgmTab) return;
+    $('#count').textContent = T('一覧を読み込み中…', 'Loading the list…');
+    try { bgmTab = await (await fetch('/admin/api/viewer/bgm-details')).json(); } catch (e) { bgmTab = []; info(T('一覧を取得できません: ', 'Cannot load the list: ') + e.message, true); }
+  }
+  function visibleBgm() {
+    const q = $('#q').value.trim().toLowerCase();
+    const kind = $('#fBgmKind').value, named = $('#fBgmName').value;
+    return (bgmTab || []).filter((b) => (!kind || bgmKind(b.id) === kind) && (!named || (named === 'named') === !!b.title)
+      && (!q || (b.id + ' ' + b.title + ' ' + b.events.map((e) => e.name).join(' ')).toLowerCase().includes(q)));
+  }
+  function renderBgmList() {
+    const list = visibleBgm();
+    const ul = $('#list');
+    ul.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    for (const b of list) {
+      const li = document.createElement('li');
+      if (bgmTabCur && bgmTabCur.id === b.id) li.className = 'active';
+      li.innerHTML = '<span></span><span class="meta"></span>';
+      li.firstChild.textContent = b.title || b.id;
+      li.lastChild.textContent = (b.title ? b.id.replace(/^bgm_/, '') : '') + (b.extracted ? ' ●' : '');
+      li.title = b.id;
+      li.addEventListener('click', () => chooseBgm(b));
+      frag.appendChild(li);
+    }
+    ul.appendChild(frag);
+    $('#count').textContent = T(list.length + ' 曲(全 ' + (bgmTab || []).length + ' 曲)。● は取り出し済み', list.length + ' tracks (of ' + (bgmTab || []).length + '). ● = extracted');
+    const active = ul.querySelector('li.active');
+    if (active) active.scrollIntoView({ block: 'nearest' });
+  }
+  function renderBgmInfo(b) {
+    const box = $('#bgmInfo');
+    box.innerHTML = '';
+    const add = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; box.appendChild(e); return e; };
+    add('h2', b.title || b.id);
+    add('div', [b.id, BGM_KIND[bgmKind(b.id)] || '', b.mypage ? T('マイページに設定できる曲', 'can be set on My Page') : ''].filter(Boolean).join(' · '), 'sub');
+    if (b.titleFrom) add('div', T('曲名は、対になる ' + b.titleFrom + ' のもの', 'The name is from the paired ' + b.titleFrom), 'sub');
+    else if (!b.title) add('div', T('曲名は、マスターデータにありません', 'The master data has no name for this track'), 'sub');
+    add('h3', T('使われているイベント(Event.csv)', 'Events that use it (Event.csv)'));
+    if (b.events.length) { const ul = add('ul', ''); for (const e of b.events) { const li = document.createElement('li'); li.textContent = e.name + (e.start ? ' (' + e.start + ')' : ''); ul.appendChild(li); } }
+    else add('p', T('なし', 'None'), 'none');
+    add('h3', T('ほかのマスターでの使用回数', 'Uses in other master tables'));
+    const uses = Object.entries(b.uses).sort((x, y) => y[1] - x[1]);
+    if (uses.length) { const ul = add('ul', ''); for (const [f, n] of uses) { const li = document.createElement('li'); li.textContent = f.replace(/\.csv$/, '') + ' × ' + n; ul.appendChild(li); } }
+    else add('p', bgmKind(b.id) === 'scene' ? T('なし(ストーリーの曲は、シナリオから直接呼ばれます)', 'None (story tracks are called directly from the scenarios)') : T('なし', 'None'), 'none');
+  }
+  function renderBgmTransport() {
+    const d = jukebox.duration(), t = jukebox.time();
+    $('#bgmPlay').textContent = jukebox.playing ? '❚❚' : '▶';
+    $('#bgmPlay').setAttribute('aria-label', jukebox.playing ? T('一時停止', 'Pause') : T('再生', 'Play'));
+    if (!bgmSeeking) { $('#bgmSeek').max = String(d || 1); $('#bgmSeek').value = String(t); }
+    $('#bgmTime').textContent = fmtTime(bgmSeeking ? Number($('#bgmSeek').value) : t) + ' / ' + fmtTime(d);
+  }
+  function renderBgmLoop() {
+    const [a, b] = jukebox.region();
+    $('#bgmLoopInfo').textContent = !jukebox.buf ? '' : jukebox.hasLoopPoints()
+      ? T('ループ: ' + fmtTime(a) + ' → ' + fmtTime(b) + '(イントロの後に戻る)', 'Loop: ' + fmtTime(a) + ' → ' + fmtTime(b) + ' (returns after the intro)')
+      : T('ループ: 曲全体', 'Loop: whole track');
+    $('#bgmSeam').disabled = !jukebox.buf;
+  }
+  setInterval(() => { if (mode === 'bgm' && jukebox.buf) renderBgmTransport(); }, 100);
+  async function chooseBgm(b) {
+    const my = ++bgmTabToken;
+    bgmTabCur = b;
+    renderBgmList();
+    renderBgmInfo(b);
+    $('#bgmName').textContent = b.title ? b.title + '  ' + b.id : b.id;
+    $('#bgmPrev').disabled = $('#bgmNext').disabled = false;
+    $('#bgmSaveBtn').disabled = $('#bgmPlay').disabled = $('#bgmSeek').disabled = true;
+    $('#bgmNote').textContent = '';
+    jukebox.pause();
+    try {
+      if (!b.extracted) {
+        $('#bgmNote').textContent = T('BGM を取り出しています…', 'Extracting the BGM…');
+        const r = await (await fetch('/admin/api/viewer/bgm/' + encodeURIComponent(b.id), { method: 'POST' })).json();
+        if (!r.ok) throw new Error(r.message || T('取り出せませんでした', 'Could not extract it'));
+        b.extracted = true;
+        const t = bgmList && bgmList.find((x) => x.id === b.id);   // Shared with the title tab's list
+        if (t) t.extracted = true;
+        if (my === bgmTabToken && mode === 'bgm') renderBgmList();
+      }
+      if (my !== bgmTabToken) return;
+      const src = `/admin/viewer-data/bgm/${encodeURIComponent(b.id)}.m4a`;
+      $('#bgmNote').textContent = T('読み込み中…', 'Loading…');
+      if (!(await jukebox.load(src, await bgmMeta(b.id))) || my !== bgmTabToken) return;
+      $('#bgmSave').href = src;
+      $('#bgmSave').download = b.id + '.m4a';
+      $('#bgmSaveBtn').disabled = $('#bgmPlay').disabled = $('#bgmSeek').disabled = false;
+      jukebox.loop = $('#bgmRepeat').value === 'one';
+      renderBgmLoop();
+      pauseBgm();
+      await jukebox.play(0);
+      renderBgmTransport();
+      $('#bgmNote').textContent = '';
+    } catch (e) {
+      if (my !== bgmTabToken) return;
+      $('#bgmNote').textContent = T('再生できませんでした: ', 'Cannot play: ') + e.message;
+    }
+  }
+  function stepBgm(delta) {
+    const list = visibleBgm();
+    if (!list.length) return;
+    const i = bgmTabCur ? list.findIndex((x) => x.id === bgmTabCur.id) : -1;
+    chooseBgm(list[(i + delta + list.length) % list.length]);
+  }
+  $('#bgmPrev').addEventListener('click', () => stepBgm(-1));
+  $('#bgmNext').addEventListener('click', () => stepBgm(1));
+  $('#bgmPlay').addEventListener('click', async () => { if (jukebox.playing) jukebox.pause(); else { pauseBgm(); await jukebox.play(); } renderBgmTransport(); });
+  $('#bgmSeek').addEventListener('input', () => { bgmSeeking = true; renderBgmTransport(); });
+  $('#bgmSeek').addEventListener('change', (e) => { bgmSeeking = false; jukebox.seek(Number(e.target.value)); renderBgmTransport(); });
+  $('#bgmSeam').addEventListener('click', async () => {
+    jukebox.setLoop(true);   // Hearing the seam needs the loop on (the playback setting is restored at the next track)
+    pauseBgm();
+    await jukebox.play(Math.max(0, jukebox.region()[1] - 5));
+    renderBgmTransport();
+  });
+  $('#bgmRepeat').addEventListener('change', (e) => { jukebox.setLoop(e.target.value === 'one'); try { localStorage.setItem('bgmTabRepeat', e.target.value); } catch (x) { /* same as above */ } });
+  $('#bgmVol').addEventListener('input', (e) => { jukebox.setVolume(Number(e.target.value)); try { localStorage.setItem('bgmTabVol', e.target.value); } catch (x) { /* same as above */ } });
+  jukebox.onended = () => { renderBgmTransport(); if ($('#bgmRepeat').value === 'next') stepBgm(1); };
+  ['fBgmKind', 'fBgmName'].forEach((id) => $('#' + id).addEventListener('input', () => renderList()));
 
   // ---- logo overlay ----
   // Placement is read from the client's UITitlePage (title screen prefab) (tools/extract_title_ui.py -> data/title_ui_layout.json).

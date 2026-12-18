@@ -246,7 +246,7 @@ If you are used to Git, you can run `git pull` and then `npm install` in the fol
 | What | How |
 |---|---|
 | Admin page | `https://front.legend-clover.net/admin` (only from the same PC). Add all characters, set affection, add items, change the title screen. |
-| Character viewer | `https://front.legend-clover.net/admin/viewer`. Shows standing art and SD art with animations. Needs Python and UnityPy. |
+| Character viewer | `https://front.legend-clover.net/admin/viewer`. Shows standing art and SD art with animations, plus story CGs, backgrounds, title screens and logos. The BGM tab plays the game's music with track names, looping at the same point as in the game. Needs Python and UnityPy. |
 | Update the server | Stop the server and double-click `update.bat`. See [Updating](#updating). |
 | Start over | Stop the server and delete `data/state/`. |
 | Settings | `data/config.json`. See [Settings](#settings) below. |

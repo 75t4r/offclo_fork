@@ -12,7 +12,8 @@ Output: data/viewer_cache/bgm/<ID>.m4a  (<ID>_1.m4a ... when there are several w
 The waveforms are in the AFS2 (CRI waveform bank) inside the ACB. It was confirmed that this game's BGM is stored not as HCA
 but as MP4 (AAC) (bgm_page_0041 on 2026-10-28). It can be played in the browser as is.
 If it is HCA / ADX, it is not extracted; only the type is reported (this tool does not convert).
-Loop points are in another table of the ACB. They are not read here (the whole track repeats).
+Loop points are read from the ACB tables (WaveformExtensionData: LoopStart / LoopEnd, in samples) and written to the .json
+as "loop": {"start", "end"} with "samples" and "rate". Most tracks have an intro and loop from LoopStart to the end of the track.
 The original assets are not rewritten. Requires: pip install UnityPy
 """
 import argparse
@@ -83,6 +84,72 @@ def waves(acb):
     return out
 
 
+def utf_table(b):
+    """Read a CRI @UTF table (big-endian) and return its rows as dicts. Columns that hold data are returned as bytes"""
+    if b[:4] != b'@UTF':
+        return []
+    base = 8
+    rows_off, str_off, data_off, _name, ncol, rowlen, nrow = struct.unpack('>HIIIHHI', b[10:32])
+
+    def text(o):
+        p = base + str_off + o
+        return b[p:b.index(b'\0', p)].decode('utf-8', 'replace')
+    nums = {0: '>B', 1: '>b', 2: '>H', 3: '>h', 4: '>I', 5: '>i', 6: '>Q', 7: '>q', 8: '>f', 9: '>d'}
+
+    def value(t, p):
+        if t in nums:
+            n = struct.calcsize(nums[t])
+            return struct.unpack(nums[t], b[p:p + n])[0], n
+        if t == 0xA:
+            return text(struct.unpack('>I', b[p:p + 4])[0]), 4
+        if t == 0xB:
+            o, n = struct.unpack('>II', b[p:p + 8])
+            return b[base + data_off + o:base + data_off + o + n], 8
+        raise ValueError(f'unknown column type {t}')
+    p, cols = 32, []
+    for _ in range(ncol):
+        flag = b[p]
+        p += 1
+        name = ''
+        if flag & 0x10:   # has a name
+            name = text(struct.unpack('>I', b[p:p + 4])[0])
+            p += 4
+        const = None
+        if flag & 0x20:   # one value for all rows
+            const, n = value(flag & 0xF, p)
+            p += n
+        cols.append((name, flag, const))
+    rows = []
+    for r in range(nrow):
+        q, row = base + rows_off + r * rowlen, {}
+        for name, flag, const in cols:
+            if flag & 0x40:   # value per row
+                row[name], n = value(flag & 0xF, q)
+                q += n
+            else:
+                row[name] = const
+        rows.append(row)
+    return rows
+
+
+def loop_points(acb):
+    """{wave ID in AFS2: {'loop': {'start', 'end'} or None, 'samples', 'rate'}} from the Waveform / WaveformExtensionData tables"""
+    try:
+        head = utf_table(acb)[0]
+        waveforms = utf_table(head.get('WaveformTable') or b'')
+        ext = utf_table(head.get('WaveformExtensionDataTable') or b'')
+    except (ValueError, IndexError, struct.error):
+        return {}
+    out = {}
+    for w in waveforms:
+        e = w.get('ExtensionData')
+        loop = None
+        if w.get('LoopFlag') and isinstance(e, int) and 0 <= e < len(ext):
+            loop = {'start': ext[e].get('LoopStart'), 'end': ext[e].get('LoopEnd')}
+        out[w.get('MemoryAwbId')] = {'loop': loop, 'samples': w.get('NumSamples'), 'rate': w.get('SamplingRate')}
+    return out
+
+
 def extract(bid, check, log):
     p = bgm_path(bid)
     if not p:
@@ -97,9 +164,11 @@ def extract(bid, check, log):
         log(f'{bid}: AFS2 がありません(外部の .awb に波形がある形式)')
         return {'id': bid, 'waves': [], 'external': True}
     info = {'id': bid, 'waves': []}
+    loops = loop_points(acb)
     for n, (wid, data) in enumerate(ws):
         kind = kind_of(data)
         entry = {'index': n, 'waveId': wid, 'type': kind, 'size': len(data)}
+        entry.update(loops.get(wid) or {'loop': None})
         if kind == 'mp4' and not check:
             name = bid + ('.m4a' if n == 0 else f'_{n}.m4a')
             write(os.path.join(OUT_DIR, name), data)
