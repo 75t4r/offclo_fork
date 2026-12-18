@@ -9,8 +9,9 @@ What it translates:
     - Skill/SkillListActive/Passive/Talent.csv  skill names and descriptions (SettingValue columns; SkillSettingType 28 is left alone)
     - Engage/EngageSkill.csv  EffectDescription,  Character/CharacterProfileText.csv  ProfileText (legend episode)
     - Story/StoryList.csv  StoryName,  Quest/CharacterQuest.csv  Name (character story titles and their battles)
-    - Episode 1 of the character stories with no English version (adv/scenario/*.evsc.bytes; speaker names and lines,
-      tools/evsc.py). Episodes 2 and later are bedroom scenes and are not translated. Saved to data/en_assets/scenario_mt/
+    - Character stories with no English version (adv/scenario/*.evsc.bytes; speaker names and lines, tools/evsc.py).
+      Only episode 1 by default; episodes 2 and later are bedroom scenes (--episodes 2,3 to translate them, adult content).
+      Saved to data/en_assets/scenario_mt/
       ({"name": asset, "lines": {word index: {"ja": ..., "en": ...}}}); tools/build_en_assets.py writes them into the assets.
       These are translated by text (the same Japanese gets the same English). A text the official English version already has
       (same Japanese, same numbers) uses the official English. Otherwise the LLM translates it, given the 4 most similar official
@@ -39,7 +40,11 @@ Usage (in the server folder):
     python -I tools/translate_en_extra.py --url http://127.0.0.1:8080         # use a server already running
     python -I tools/build_lang_master.py                                       # then rebuild the English master
 Options: --limit N (translate at most N rows/texts), --redo-voice (translate every voice row again),
-         --parts voice,text,scenario (what to translate after the names; default all)
+         --parts voice,text,scenario (what to translate after the names; default all),
+         --episodes 1,2,3 (which character story episodes; default 1), --chars <CharacterID>,... (only these characters)
+Scenarios on another machine (Google Colab etc.; tools/scenario_mt.py, tools/colab_scenario_mt.ipynb):
+    python -I tools/translate_en_extra.py --export-scenarios jobs.json --episodes 2,3   # no LLM needed
+    python -I tools/translate_en_extra.py --import-scenarios <folder of the translated json files>
 """
 import hashlib
 import json
@@ -60,15 +65,12 @@ except Exception:
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_lang_master import ROOT, FILES, SOURCES, client_records, has_ja, open_zip, source_guid  # noqa: E402
+from scenario_mt import FULLWIDTH, GLOSSARY, NAME_TAG, Llm, clean, join_ja, parts, translate_messages  # noqa: E402,F401
 
 EXTRA_DIR = os.path.join(ROOT, 'data', 'en_extra')
 VOICE_COLS = ('VoiceText', 'VoiceText2', 'VoiceText3')
-# Fixed terms (Japanese => English, as in the official English text)
-GLOSSARY = [('隊長', 'Captain'), ('ご主人様', 'Master'), ('主様', 'Master'), ('誠', 'sincerity')]
 # Rules seen in the official English names
 SOLDIER = {'剣': 'Sword', '槍': 'Spear', '騎': 'Cavalry', '聖': 'Saint', '魔': 'Magic', '射': 'Shooter', '飛': 'Flying', '暗': 'Dark'}
-FULLWIDTH = str.maketrans({'！': '!', '？': '?', '～': '~', '（': '(', '）': ')', '：': ':', '，': ',', '．': '.', '　': ' ', '・': ' ',
-                          '「': '"', '」': '"', '『': '"', '』': '"', '、': ', ', '。': '. '})
 
 
 # ---- master data ----
@@ -108,20 +110,7 @@ def src_hash(*texts):
     return hashlib.sha1('\x1f'.join(texts).encode('utf-8')).hexdigest()[:16]
 
 
-# ---- LLM ----
-class Llm:
-    def __init__(self, url):
-        self.url = url.rstrip('/')
-
-    def translate(self, text, glossary=(), context='', temperature=0.0):
-        sys_txt = '[plamo-translate]\ntarget_lang=en\nsource_lang=ja\n' + ''.join('glossary=%s => %s\n' % g for g in glossary) + '---\n' + context
-        body = {'messages': [{'role': 'system', 'content': sys_txt}, {'role': 'user', 'content': text}],
-                'temperature': temperature, 'max_tokens': 1024}
-        req = urllib.request.Request(self.url + '/v1/chat/completions', json.dumps(body).encode('utf-8'), {'Content-Type': 'application/json'})
-        with urllib.request.urlopen(req, timeout=300) as r:
-            return json.load(r)['choices'][0]['message']['content']
-
-
+# ---- LLM (the client is in scenario_mt.py) ----
 def start_server(exe, model):
     port = random.randint(20000, 40000)
     log = open(os.path.join(ROOT, 'output_llama_server.log'), 'w', encoding='utf-8', errors='replace')
@@ -142,26 +131,7 @@ def start_server(exe, model):
     sys.exit('llama-server が起動しません / llama-server did not start')
 
 
-def clean(s):
-    s = s.translate(FULLWIDTH).replace('\r', '')
-    s = re.sub(r'\s*\n\s*', ' ', s)
-    return re.sub(r' {2,}', ' ', s).strip()
-
-
-def join_ja(s):
-    """Join the manual line breaks of Japanese text (the English text has none; the client wraps it)"""
-    lines = [x.strip() for x in s.replace('\r', '').split('\n') if x.strip()]
-    out = ''
-    for x in lines:
-        out += (' ' if out and re.match(r'[A-Za-z0-9]', out[-1]) and re.match(r'[A-Za-z0-9]', x[0]) else '') + x
-    return out
-
-
 # ---- names ----
-def parts(n):
-    return re.sub(r'[（(][^（）()]*[）)]', '', n), re.findall(r'[（(]([^（）()]*)[）)]', n)
-
-
 def build_names(llm, jp_chars, en_chars, need):
     """need: CharacterIDs whose name is missing in English. Returns {id: english name} for new ones"""
     base, tag = {}, {}
@@ -372,10 +342,9 @@ def translate_texts(llm, jz, ez, en_name, limit):
         print('%s: 対象 %d 文、今回 %s -> %s' % (n, len(cells), dict(cnt), os.path.relpath(p, ROOT)))
 
 
-# ---- scenarios: episode 1 of the character stories (episodes 2 and later are bedroom scenes and are not translated) ----
+# ---- scenarios: character stories (episode 1 by default; episodes 2 and later are bedroom scenes) ----
 EN_ASSETS = os.path.join(ROOT, 'data', 'en_assets')
 SCENARIO_DIR = os.path.join(EN_ASSETS, 'scenario_mt')  # read by tools/build_en_assets.py (shared by the server copies)
-NAME_TAG = '<name></name>'  # the player's name
 
 
 def read_file_info(p):
@@ -386,17 +355,17 @@ def read_file_info(p):
         return {}
 
 
-def scenario_targets(jz):
-    """[(asset name, CharacterID)] of episode-1 scenarios with no English version
-    (not in the English asset list, or the English file is the same as the Japanese one)"""
+def scenario_targets(jz, episodes=('1',), chars=None):
+    """[(asset name, CharacterID)] of character story scenarios (the given episodes, and characters if given)
+    with no English version (not in the English asset list, or the English file is the same as the Japanese one)"""
     from asset_root import PUBLIC_DIR
     jp = read_file_info(os.path.join(PUBLIC_DIR, 'pcr', 'fileInfo'))
     en = read_file_info(os.path.join(EN_ASSETS, 'pcg', 'fileInfo'))
     out = []
     for r in table(jz, 'Story/StoryList.csv'):
-        m = re.match(r'^Story_Char_(\w+)_1$', r['StoryId'])
+        m = re.match(r'^Story_Char_(\w+)_(\d+)$', r['StoryId'])
         n = 'adv/scenario/%s.evsc.bytes' % r['AdvResourceID']
-        if m and n in jp and (n not in en or en[n]['Hash'] == jp[n]['Hash']) and os.path.exists(os.path.join(PUBLIC_DIR, 'pcr', *n.split('/'))):
+        if m and m.group(2) in episodes and (not chars or m.group(1) in chars) and n in jp and (n not in en or en[n]['Hash'] == jp[n]['Hash']) and os.path.exists(os.path.join(PUBLIC_DIR, 'pcr', *n.split('/'))):
             out.append((n, 'Ch' + m.group(1)))
     return out
 
@@ -425,83 +394,93 @@ def official_speakers():
     return {k: c.most_common(1)[0][0] for k, c in spk.items()}
 
 
-def translate_scenarios(llm, jz, en_name, gl_names, limit):
+def scenario_jobs(jz, en_name, episodes=('1',), chars=None):
+    """jobs of tools/scenario_mt.py for the scenarios to translate: (targets, speakers, [{"name", "heroine", "msgs"}])"""
     import evsc
     from asset_root import PUBLIC_DIR
-    targets = scenario_targets(jz)
+    targets = scenario_targets(jz, episodes, chars)
     speakers = official_speakers()
-    print('シナリオ / scenarios: 第 1 話で英語版の無いもの %d 本(公式の話者名 %d)' % (len(targets), len(speakers)))
-    spk_ctx = ('Speaker name shown above a line in a story of a fantasy game: a character name, or a role such as a girl or a clerk. '
-               'Output only the English label.')
-    done = 0
+    files = []
     for n, cid in targets:
-        p = os.path.join(SCENARIO_DIR, n.split('/')[-1].split('.')[0] + '.json')
+        msgs = evsc.messages(evsc.asset_script(open(os.path.join(PUBLIC_DIR, 'pcr', *n.split('/')), 'rb').read()))
+        files.append({'name': n, 'heroine': en_name.get(cid, ''), 'msgs': {str(k): v for k, v in msgs.items()}})
+    print('シナリオ / scenarios: 第 %s 話で英語版の無いもの %d 本(公式の話者名 %d)' % (','.join(episodes), len(targets), len(speakers)))
+    return speakers, files
+
+
+def translate_scenarios(llm, jz, en_name, gl_names, limit, episodes=('1',), chars=None):
+    speakers, files = scenario_jobs(jz, en_name, episodes, chars)
+    budget = [limit] if limit else None
+    for job in files:
+        p = os.path.join(SCENARIO_DIR, job['name'].split('/')[-1].split('.')[0] + '.json')
         try:
             with open(p, encoding='utf-8') as f:
                 d = json.load(f)
         except (OSError, ValueError):
             d = {}
-        d['name'] = n
+        d['name'] = job['name']
         lines = d.setdefault('lines', {})
-        msgs = evsc.messages(evsc.asset_script(open(os.path.join(PUBLIC_DIR, 'pcr', *n.split('/')), 'rb').read()))
-        heroine = en_name.get(cid, '')
-        prev = []
-        cnt = Counter()
-        speaker = ''
-        for i in sorted(msgs):
-            s = msgs[i]
-            key = str(i)
-            is_speaker = (i + 1) in msgs  # the speaker comes right before the line
-            if not has_ja(s):
-                if is_speaker:
-                    speaker = 'Captain' if s == NAME_TAG else s
-                continue
-            old = lines.get(key)
-            if old and old.get('ja') == s and old.get('en') and not old.get('_check'):
-                if is_speaker:
-                    speaker = old['en']
-                else:
-                    prev = (prev + ['%s: %s' % (speaker, old['en'])])[-3:]
-                continue
-            if limit and done >= limit:
-                break
-            if is_speaker:
-                base = parts(s)[0]
-                en = speakers.get(s) or ('???' if set(s) <= set('？?') else None) or gl_names.get(s) or gl_names.get(base)
-                if not en:
-                    en = clean(llm.translate(s, [g for g in GLOSSARY if g[0] in s], spk_ctx))
-                lines[key] = {'ja': s, 'en': en}
-                speaker = en
-                cnt['speaker'] += 1
-                continue
-            ja = join_ja(s.replace('$n', '\n'))
-            gl = [g for g in GLOSSARY if g[0] in ja] + [(a, b) for a, b in gl_names.items() if a in ja]
-            ctx = ('A scene from the character story of %s in a Japanese fantasy strategy game. The player character is the Captain (隊長). '
-                   '%s stands for the player\'s name: keep it exactly as it is. This line is spoken by %s.%s'
-                   % (heroine, NAME_TAG, speaker or 'the narrator', ('\nPrevious lines:\n' + '\n'.join(prev)) if prev else ''))
-            best = None
-            for temp in (0.0, 0.3, 0.6):
-                en = clean(llm.translate(ja, gl[:24], ctx, temp)).replace('……', '...').replace('…', '...')  # as the official text
-                ok = en and not has_ja(en) and '<|plamo' not in en and len(en) < len(ja) * 8 + 40
-                tag_ok = en.count(NAME_TAG) == ja.count(NAME_TAG)
-                if ok and (best is None or tag_ok > best[0]):
-                    best = (tag_ok, en)
-                if ok and tag_ok:
-                    break
-            if best:
-                lines[key] = {'ja': s, 'en': best[1]}
-                if not best[0]:
-                    lines[key]['_check'] = 'name tag'
-                prev = (prev + ['%s: %s' % (speaker, best[1])])[-3:]
-                cnt['line'] += 1
-            else:
-                lines.pop(key, None)
-                cnt['ng'] += 1
-            done += 1
+        msgs = {int(k): v for k, v in job['msgs'].items()}
+        cnt = translate_messages(llm, msgs, lines, job['heroine'], speakers, gl_names, budget)
         os.makedirs(SCENARIO_DIR, exist_ok=True)
         save_extra(p, d)
-        print('  %s: %s' % (n, dict(cnt)))
+        print('  %s: %s' % (job['name'], dict(cnt)))
     print('次に / next: python -I tools/build_en_assets.py (英語のアセットに書き込む / writes them into the English assets)')
+
+
+def export_scenarios(path, jz, en_name, gl_names, episodes=('1',), chars=None):
+    """Write the jobs file for translating on another machine (tools/scenario_mt.py). Scenarios already fully
+    translated in data/en_assets/scenario_mt/ are left out; the translated lines of the others are not sent again"""
+    speakers, files = scenario_jobs(jz, en_name, episodes, chars)
+    todo = []
+    for job in files:
+        p = os.path.join(SCENARIO_DIR, job['name'].split('/')[-1].split('.')[0] + '.json')
+        try:
+            with open(p, encoding='utf-8') as f:
+                lines = json.load(f).get('lines', {})
+        except (OSError, ValueError):
+            lines = {}
+        left = [k for k, v in job['msgs'].items() if has_ja(v) and not (lines.get(k, {}).get('ja') == v and lines[k].get('en') and not lines[k].get('_check'))]
+        if left:
+            todo.append(job)
+    save_extra(path, {'version': 1, 'speakers': speakers, 'names': gl_names, 'files': todo})
+    print('書き出しました / wrote %s: %d 本 / scenarios (%d 本は訳し済み / already translated)' % (path, len(todo), len(files) - len(todo)))
+
+
+def import_scenarios(src):
+    """Copy the output of tools/scenario_mt.py (a folder of json files, or one json file) into data/en_assets/scenario_mt/.
+    A scenario already there gets the new lines added (lines translated here are kept)"""
+    paths = [os.path.join(src, f) for f in sorted(os.listdir(src)) if f.endswith('.json')] if os.path.isdir(src) else [src]
+    cnt = Counter()
+    for p in paths:
+        try:
+            with open(p, encoding='utf-8') as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            cnt['bad'] += 1
+            continue
+        name = d.get('name', '')
+        if not re.match(r'^adv/scenario/[\w.-]+\.evsc\.bytes$', name) or not isinstance(d.get('lines'), dict):
+            cnt['bad'] += 1
+            continue
+        lines = {k: v for k, v in d['lines'].items() if k.isdigit() and isinstance(v, dict) and isinstance(v.get('ja'), str) and isinstance(v.get('en'), str)}
+        out = os.path.join(SCENARIO_DIR, name.split('/')[-1].split('.')[0] + '.json')
+        try:
+            with open(out, encoding='utf-8') as f:
+                cur = json.load(f)
+        except (OSError, ValueError):
+            cur = {'name': name, 'lines': {}}
+        for k, v in lines.items():
+            old = cur['lines'].get(k)
+            if not (old and old.get('ja') == v['ja'] and old.get('en') and not old.get('_check')):
+                cur['lines'][k] = v
+        cur['name'] = name
+        os.makedirs(SCENARIO_DIR, exist_ok=True)
+        save_extra(out, cur)
+        cnt['files'] += 1
+        cnt['lines'] += len(lines)
+    print('取り込みました / imported: %s -> %s' % (dict(cnt), os.path.relpath(SCENARIO_DIR, ROOT)))
+    print('次に / next: python -I tools/build_en_assets.py')
 
 
 # ---- main ----
@@ -516,7 +495,13 @@ def main(argv):
     url, exe, model = opt('--url'), opt('--llama-server'), opt('--model')
     limit = int(opt('--limit', '0') or 0)
     run = set((opt('--parts') or 'voice,text,scenario').split(','))
-    if not url and not (exe and model):
+    episodes = tuple((opt('--episodes') or '1').split(','))
+    chars = set(opt('--chars').split(',')) if opt('--chars') else None
+    if opt('--import-scenarios'):
+        import_scenarios(opt('--import-scenarios'))
+        return 0
+    export = opt('--export-scenarios')
+    if not url and not (exe and model) and not export:
         sys.exit(__doc__)
 
     src = source_guid()
@@ -543,10 +528,10 @@ def main(argv):
     vname = {k: c.most_common(1)[0][0] for k, c in vname.items()}
 
     server = None
-    if not url:
+    if not url and not export:
         print('llama-server を起動します / starting llama-server ...')
         server, url = start_server(exe, model)
-    llm = Llm(url)
+    llm = Llm(url) if url else None
     try:
         # 1. names
         np_, nd = load_extra('Character/Character.csv', ['CharacterID'])
@@ -554,6 +539,8 @@ def main(argv):
         need_ids |= {cid for cid in jp_chars if has_ja(jp_chars[cid]['CharacterName'])
                      and (cid not in en_chars or has_ja(en_chars[cid]['CharacterName']))}
         new = [cid for cid in sorted(need_ids) if cid not in nd['rows']]
+        if new and not llm:
+            sys.exit('名前の無いキャラがあります。先に --names-only で名前を作ってください / Some characters have no name yet: run with --names-only first')
         if new:
             for cid, n in build_names(llm, jp_chars, en_chars, new).items():
                 nd['rows'][cid] = {'CharacterName': n, '_ja': jp_chars[cid]['CharacterName']}
@@ -574,6 +561,9 @@ def main(argv):
                 jb, eb = parts(j['CharacterName'])[0], parts(e)[0].strip()
                 if len(jb) >= 2 and eb:
                     gl_names.setdefault(jb, eb)
+        if export:
+            export_scenarios(export, jz, en_name, gl_names, episodes, chars)
+            return 0
 
         # 2. voice lines
         vp, vd = load_extra('Character/CharacterVoice.csv', ['CharacterID', 'Index'])
@@ -627,9 +617,9 @@ def main(argv):
         if 'text' in run:
             translate_texts(llm, jz, ez, en_name, limit)
 
-        # 4. episode 1 of the character stories
+        # 4. character stories (episode 1 unless --episodes)
         if 'scenario' in run:
-            translate_scenarios(llm, jz, en_name, gl_names, limit)
+            translate_scenarios(llm, jz, en_name, gl_names, limit, episodes, chars)
         print('次に / next: python -I tools/build_lang_master.py')
     finally:
         if server:

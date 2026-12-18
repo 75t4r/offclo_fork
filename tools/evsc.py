@@ -94,6 +94,13 @@ def rebuild(b, repl):
     return b[:8] + struct.pack('<9I', *hdr) + code + bytes(new)
 
 
+def pad_speakers(b, pad):
+    """EVSC bytes with pad added before each speaker name (argument 0 of instruction 31). Empty names and names already
+    starting with pad stay as they are. Returns b itself when nothing is added"""
+    repl = {i: pad + s for i, op, pos, s in strings(b) if op == MESSAGE and pos == 0 and s and not s.startswith(pad)}
+    return rebuild(b, repl) if repl else b
+
+
 def asset_script(data):
     """EVSC bytes of an asset file (bytes, gzip or not)"""
     import gzip

@@ -6,7 +6,7 @@ It answers the game client's API calls locally, so you can keep playing on your 
 - **Offline mode only.** There is no account system, and the game never connects to the official servers.
 - **Social features are disabled:** friends, world chat and guilds.
 - Game assets are **not** included in this repository (see [Installation](#installation)).
-- **To play in English**, download the additional [English UI pack](#english-ui-pack-optional) as well. Without it, the game text is in English but the title logo, menus and story scenes stay in Japanese.
+- **To play in English**, also download the English UI pack (see [2. Download the assets](#2-download-the-assets)). Without it, the game text is in English but the title logo, menus and story scenes stay in Japanese.
 
 > This is an unofficial fan project. It is not affiliated with, endorsed by, or connected to the developers or publishers.
 
@@ -73,12 +73,20 @@ npm install
 
 ### 2. Download the assets
 
-Download the asset archive (`offclo-assets.7z`, about 11 GB; ~16 GB extracted) from Google Drive: *([[Link](https://drive.google.com/file/d/1T3qWctQlnL2qTuodxuXaXUAiPod9t5B5/view?usp=sharing)])*  
-Permissions for the file have been updated so that anyone can download it.
+Download the archives from Google Drive:
 
-You need [7-Zip](https://www.7-zip.org/), or another tool that opens `.7z` files, to extract it.
-Extract it **at the `offclo` folder** (the folder that holds `server.js`), **not** inside `public`.
-The archive adds the game client under `public/`, the master data zips under `files/`, and the extracted master data under `data/master_csv/`.
+| Archive | Size | Needed | Download |
+|---|---|---|---|
+| `offclo-assets.7z` | about 11 GB (~16 GB extracted) | Always | [Link](https://drive.google.com/file/d/1T3qWctQlnL2qTuodxuXaXUAiPod9t5B5/view?usp=sharing) |
+| `offclo-en-assets.7z` (English UI pack) | about 440 MB (1.2 GB extracted) | To play in English | [Link](https://drive.google.com/file/d/18ASB6b5MkPlEPKaucsT97fj9QeosOwVa/view?usp=sharing) |
+
+The main archive already includes English master data, so character names, skills, items and quest text are in English.
+The English UI pack adds the English title logo, menus, buttons and story scenes; without it, they stay in Japanese.
+
+You need [7-Zip](https://www.7-zip.org/), or another tool that opens `.7z` files, to extract them.
+Extract both **at the `offclo` folder** (the folder that holds `server.js`), **not** inside `public`.
+The main archive adds the game client under `public/`, the master data zips under `files/`, and the extracted master data under `data/master_csv/`.
+The English UI pack adds `data/en_assets/out/`.
 
 When you are done, the folder should look like this:
 
@@ -87,18 +95,23 @@ offclo/
 ├─ server.js
 ├─ lib/
 ├─ tools/
-├─ files/                ← master data zips (from the archive)
+├─ files/                ← master data zips (main archive)
 │   └─ <GUID>.zip
 ├─ data/
-│   └─ master_csv/       ← master data, extracted (from the archive)
+│   ├─ master_csv/       ← master data, extracted (main archive)
+│   └─ en_assets/
+│       └─ out/          ← English UI pack (pcg/pcr/winr.fileInfo, web/, winr/, server/)
 └─ public/
-   ├─ ifr.html           ← from the archive
-   ├─ pcr/               ← from the archive
-   ├─ pcg/               ← from the archive
-   ├─ Build/             ← from the archive
-   ├─ StreamingAssets/   ← from the archive
+   ├─ ifr.html           ← main archive
+   ├─ pcr/               ← main archive
+   ├─ pcg/               ← main archive
+   ├─ Build/             ← main archive
+   ├─ StreamingAssets/   ← main archive
    └─ v1/                ← already in this repository, do not delete
 ```
+
+The server uses the English UI pack while `"language"` in `data/config.json` is `"en"`, the default. With `"ja"`, it serves the original Japanese files.
+After installing the pack or switching the language, reload the game. If the old screens still show, clear the browser cache.
 
 **Keeping the assets somewhere else.** To store the assets in another folder or on another drive:
 
@@ -123,47 +136,6 @@ offclo/
 | `pcResource` | PC client assets (only needed for the PC client) | `legeclox_cl/legeclox_cl_Data/resource` |
 
 When the server starts, it prints the folder it uses for each asset type, and marks any folder it cannot find.
-
-#### English UI pack (optional)
-
-To play in English, download this additional asset data as well.
-The main archive already includes English master data, so character names, skills, items and quest text are in English.
-The title logo, menus, buttons and story scenes stay in Japanese unless you also install the English UI pack.
-
-Download `offclo-en-assets.7z` (about 440 MB; 1.2 GB extracted) from Google Drive: *([Link](https://drive.google.com/file/d/18ASB6b5MkPlEPKaucsT97fj9QeosOwVa/view?usp=sharing))*
-Extract it **at the `offclo` folder**, the same way as the main archive. It adds `data/en_assets/out/`:
-
-```
-offclo/
-└─ data/
-    └─ en_assets/
-        └─ out/          ← English UI pack
-            ├─ pcg.fileInfo, pcr.fileInfo, winr.fileInfo
-            ├─ web/      ← browser client
-            ├─ winr/     ← PC client
-            └─ server/
-```
-
-The server uses the pack while `"language"` in `data/config.json` is `"en"`, the default. With `"ja"`, it serves the original Japanese files.
-After installing the pack or switching the language, reload the game. If the old screens still show, clear the browser cache.
-
-#### Machine translation of text the English version never had (optional)
-
-The English service ended before some characters were released, so their text stays in Japanese.
-`tools/translate_en_extra.py` translates it with a local LLM: names, voice lines, skill names and descriptions, engage skills, profiles (legend episodes), and character story titles.
-It uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) with the PLaMo 3 Translate model (GGUF), which runs on a GPU with about 8 GB of memory or more.
-
-```
-python -I tools/translate_en_extra.py --llama-server <path>/llama-server.exe --model <path>/plamo-3-translate-8b-Q4_K_M.gguf --names-only
-python -I tools/translate_en_extra.py --llama-server <path>/llama-server.exe --model <path>/plamo-3-translate-8b-Q4_K_M.gguf --parts voice,text
-python -I tools/build_lang_master.py
-```
-
-Check the names in `data/en_extra/Character/Character.json` after the first command; the second one uses them.
-The translations are saved in `data/en_extra/` (you can edit them by hand), and `tools/build_lang_master.py` puts them into the English master data.
-Skill texts follow the wording of the official English text: an identical official translation is used when there is one, and similar official translations are given to the model as examples.
-Long voice lines are shown with a smaller font so that they fit in the 4-line speech balloon.
-`--parts scenario` translates episode 1 of the character stories that have no English version (episodes 2 and later are not translated), into `data/en_assets/scenario_mt/`, for building the English UI pack.
 
 ### 3. Edit the hosts file
 
@@ -284,7 +256,7 @@ Settings are in `data/config.json`. Edit it with a text editor. Most changes tak
 
 | Key | What it does |
 |---|---|
-| `language` | `"en"` (default) or `"ja"`. Sets the language of the game text (English master data), the admin page, the character viewer and the server console. The title logo and menus switch too if the [English UI pack](#english-ui-pack-optional) is installed. You can also switch it on the admin page. Restart the game from the title screen afterwards. |
+| `language` | `"en"` (default) or `"ja"`. Sets the language of the game text (English master data), the admin page, the character viewer and the server console. The title logo and menus switch too if the [English UI pack](#2-download-the-assets) is installed. You can also switch it on the admin page. Restart the game from the title screen afterwards. |
 | `title` | The title screen. Pick a preset on the admin page, or write `"preset"` (an id from `data/title_presets.json`). `"background"`, `"bgm"` and `"logoScale"` override single items of the preset. Reopen the title screen in the game to see the change. |
 | `lan` | `true` lets other devices on your network connect. Restart the server after changing it. See below. |
 | `assets` | Where the assets are. Restart the server after changing it. See [Keeping the assets somewhere else](#2-download-the-assets). |
@@ -307,6 +279,33 @@ By default, the server accepts connections from your PC only. To play from a pho
    If Windows Firewall asks, allow Node.js on **private networks** only.
 2. Point the game's host names at your PC. See `tools/android_hosts.txt`, or run `tools/lan_dns.js`, a small DNS server for devices whose hosts file you cannot edit.
 3. Install `ssl/ca.crt` on the phone as a CA certificate. Do not copy `ca.key` to the phone.
+
+## Machine translation of text the English version never had (optional)
+
+The English service ended before some characters were released, so their text stays in Japanese.
+`tools/translate_en_extra.py` translates it with a local LLM: names, voice lines, skill names and descriptions, engage skills, profiles (legend episodes), and character story titles.
+It uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) with the PLaMo 3 Translate model (GGUF), which runs on a GPU with about 8 GB of memory or more.
+
+```
+python -I tools/translate_en_extra.py --llama-server <path>/llama-server.exe --model <path>/plamo-3-translate-8b-Q4_K_M.gguf --names-only
+python -I tools/translate_en_extra.py --llama-server <path>/llama-server.exe --model <path>/plamo-3-translate-8b-Q4_K_M.gguf --parts voice,text
+python -I tools/build_lang_master.py
+```
+
+Check the names in `data/en_extra/Character/Character.json` after the first command; the second one uses them.
+The translations are saved in `data/en_extra/` (you can edit them by hand), and `tools/build_lang_master.py` puts them into the English master data.
+Skill texts follow the wording of the official English text: an identical official translation is used when there is one, and similar official translations are given to the model as examples.
+Long voice lines are shown with a smaller font so that they fit in the 4-line speech balloon.
+`--parts scenario` translates the character stories that have no English version into `data/en_assets/scenario_mt/`, for building the English UI pack.
+Only episode 1 is translated by default. Episodes 2 and later are adult scenes; add `--episodes 2,3` to translate them, and `--chars <CharacterID>,...` to limit the characters.
+
+To translate the scenarios on another machine, such as Google Colab, instead of your own GPU:
+
+```
+python -I tools/translate_en_extra.py --export-scenarios jobs.json --episodes 2,3
+(run tools/colab_scenario_mt.ipynb on Colab with jobs.json and tools/scenario_mt.py)
+python -I tools/translate_en_extra.py --import-scenarios <folder of the translated json files>
+```
 
 ## License / disclaimer
 
