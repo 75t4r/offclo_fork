@@ -78,15 +78,16 @@ Download the archives from Google Drive:
 | Archive | Size | Needed | Download |
 |---|---|---|---|
 | `offclo-assets.7z` | about 11 GB (~16 GB extracted) | Always | [Link](https://drive.google.com/file/d/1T3qWctQlnL2qTuodxuXaXUAiPod9t5B5/view?usp=sharing) |
-| `offclo-en-assets.7z` (English UI pack) | about 440 MB (1.2 GB extracted) | To play in English | [Link](https://drive.google.com/file/d/18ASB6b5MkPlEPKaucsT97fj9QeosOwVa/view?usp=sharing) |
+| `offclo-en-assets.7z` (English UI pack) | about 530 MB (1.2 GB extracted) | To play in English | [Link](https://drive.google.com/file/d/18ASB6b5MkPlEPKaucsT97fj9QeosOwVa/view?usp=sharing) |
 
 The main archive already includes English master data, so character names, skills, items and quest text are in English.
 The English UI pack adds the English title logo, menus, buttons and story scenes; without it, they stay in Japanese.
+It also brings newer English master data with machine translations of the text the English version never had (characters, voice lines, skills and character stories released after the English service ended; see [Machine translation](#machine-translation-of-text-the-english-version-never-had-optional)).
 
 You need [7-Zip](https://www.7-zip.org/), or another tool that opens `.7z` files, to extract them.
 Extract both **at the `offclo` folder** (the folder that holds `server.js`), **not** inside `public`.
 The main archive adds the game client under `public/`, the master data zips under `files/`, and the extracted master data under `data/master_csv/`.
-The English UI pack adds `data/en_assets/out/`.
+The English UI pack adds `data/en_assets/out/`, `data/master_csv_en/` and one more zip in `files/`.
 
 When you are done, the folder should look like this:
 
@@ -95,10 +96,11 @@ offclo/
 ├─ server.js
 ├─ lib/
 ├─ tools/
-├─ files/                ← master data zips (main archive)
+├─ files/                ← master data zips (main archive; the English UI pack adds one)
 │   └─ <GUID>.zip
 ├─ data/
 │   ├─ master_csv/       ← master data, extracted (main archive)
+│   ├─ master_csv_en/    ← English master data, extracted (English UI pack)
 │   └─ en_assets/
 │       └─ out/          ← English UI pack (pcg/pcr/winr.fileInfo, web/, winr/, server/)
 └─ public/
@@ -112,6 +114,7 @@ offclo/
 
 The server uses the English UI pack while `"language"` in `data/config.json` is `"en"`, the default. With `"ja"`, it serves the original Japanese files.
 After installing the pack or switching the language, reload the game. If the old screens still show, clear the browser cache.
+If you installed an older English UI pack, extract the new one over it (overwrite the files).
 
 **Keeping the assets somewhere else.** To store the assets in another folder or on another drive:
 

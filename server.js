@@ -230,8 +230,10 @@ function languageMasterGuid() {
     const lang = String(config.get('language') || 'ja');
     if (lang === 'ja') return src;
     try {
+        // One zip ID, or a list of them: the first one you have is used (a newer master from the English UI pack, then the older one)
         const g = (JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'lang_masters.json'), 'utf8'))[src] || {})[lang];
-        if (masterZipExists(g)) return g;
+        const found = [].concat(g || []).find(masterZipExists);
+        if (found) return found;
     } catch (e) { /* no master for that language: the source one */ }
     return src;
 }

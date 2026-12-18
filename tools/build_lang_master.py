@@ -477,11 +477,16 @@ def main(argv):
 
     m = load_json(LANG_MAP, {})
     old = (m.get(src) or {}).get(lang)
-    m.setdefault(src, {})[lang] = guid
+    if isinstance(old, list):
+        # A list (the server uses the first zip that exists): put the new one first and keep the others as fallbacks
+        m.setdefault(src, {})[lang] = [guid] + [g for g in old if g != guid]
+    else:
+        m.setdefault(src, {})[lang] = guid
     with open(LANG_MAP, 'w', encoding='utf-8') as f:
         json.dump(m, f, ensure_ascii=False, indent=2)
         f.write('\n')
-    if old and old != guid and old not in [v for s in m.values() for v in s.values()] and os.path.exists(os.path.join(FILES, old + '.zip')):
+    used = [g for s in m.values() for v in s.values() for g in ([v] if isinstance(v, str) else v)]
+    if isinstance(old, str) and old != guid and old not in used and os.path.exists(os.path.join(FILES, old + '.zip')):
         os.remove(os.path.join(FILES, old + '.zip'))
     print('作りました: files/%s.zip(%s、元 %s)' % (guid, lang, src))
     print('使うには、data/config.json の "language" を "%s" にする(日本語に戻すには "ja") / To use it, set "language" in data/config.json to "%s" ("ja" for Japanese)' % (lang, lang))

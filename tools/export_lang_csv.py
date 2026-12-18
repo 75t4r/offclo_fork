@@ -25,8 +25,9 @@ from build_lang_master import FILES, LANG_MAP, load_json, open_zip, source_guid 
 
 def export(lang='en'):
     src = source_guid()
-    guid = (load_json(LANG_MAP, {}).get(src) or {}).get(lang)
-    if not guid or not os.path.exists(os.path.join(FILES, guid + '.zip')):
+    v = (load_json(LANG_MAP, {}).get(src) or {}).get(lang)  # one ID or a list: the first zip that exists (as server.js)
+    guid = next((g for g in ([v] if isinstance(v, str) else v or []) if os.path.exists(os.path.join(FILES, g + '.zip'))), None)
+    if not guid:
         print('No %s master data (run python -I tools/build_lang_master.py first)' % lang)
         return 1
     jz = open_zip(os.path.join(FILES, src + '.zip'))
