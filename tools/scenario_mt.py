@@ -71,6 +71,39 @@ def parts(n):
     return re.sub(r'[（(][^（）()]*[）)]', '', n), re.findall(r'[（(]([^（）()]*)[）)]', n)
 
 
+# Kana => romaji, for a few kana the model leaves in an otherwise English line (sounds and voices)
+_KANA = dict(zip(
+    'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽぁぃぅぇぉゃゅょゎゔ',
+    'a i u e o ka ki ku ke ko sa shi su se so ta chi tsu te to na ni nu ne no ha hi fu he ho ma mi mu me mo ya yu yo ra ri ru re ro wa wo n '
+    'ga gi gu ge go za ji zu ze zo da ji zu de do ba bi bu be bo pa pi pu pe po a i u e o ya yu yo wa vu'.split()))
+MAX_ROMAJI = 10  # at most this many kana are romanized; more means the line was not really translated
+
+
+def romanize(s):
+    """Replace kana in s with romaji (katakana as hiragana; small ya/yu/yo join the kana before; small tsu doubles
+    the next consonant; ー repeats the last vowel)"""
+    s = ''.join(chr(ord(c) - 0x60) if 'ァ' <= c <= 'ヶ' else c for c in s)
+    out = []
+    for i, c in enumerate(s):
+        if c in 'ゃゅょ' and out and out[-1][1] and out[-1][1][-1] == 'i' and len(out[-1][1]) > 1:
+            r = out.pop()[1][:-1]
+            r = (r if r in ('sh', 'ch', 'j') else r + 'y') + _KANA[c][-1]
+            out.append((None, r))
+        elif c == 'っ':
+            out.append((c, ''))
+        elif c == 'ー':
+            prev = next((x[1] for x in reversed(out) if x[1]), '')
+            out.append((c, prev[-1] if prev and prev[-1] in 'aiueo' else '-'))
+        elif c in _KANA:
+            r = _KANA[c]
+            if out and out[-1][0] == 'っ':
+                out[-1] = ('っ', r[0] if r[0] not in 'aiueon' else '')
+            out.append((c, r))
+        else:
+            out.append((None, c))
+    return ''.join(x[1] for x in out)
+
+
 SPEAKER_CONTEXT = ('Speaker name shown above a line in a story of a fantasy game: a character name, or a role such as a girl or a clerk. '
                    'Output only the English label.')
 
@@ -115,14 +148,24 @@ def translate_messages(llm, msgs, lines, heroine, speakers, gl_names, budget=Non
                '%s stands for the player\'s name: keep it exactly as it is. This line is spoken by %s.%s'
                % (heroine, NAME_TAG, speaker or 'the narrator', ('\nPrevious lines:\n' + '\n'.join(prev)) if prev else ''))
         best = None
+        near = None  # English with a few kana left: used (romanized) only if no try is clean
         for temp in (0.0, 0.3, 0.6):
             en = clean(llm.translate(ja, gl[:24], ctx, temp)).replace('……', '...').replace('…', '...')  # as the official text
-            ok = en and not has_ja(en) and '<|plamo' not in en and len(en) < len(ja) * 8 + 40
+            shape = en and '<|plamo' not in en and len(en) < len(ja) * 8 + 40
+            ok = shape and not has_ja(en)
             tag_ok = en.count(NAME_TAG) == ja.count(NAME_TAG)
             if ok and (best is None or tag_ok > best[0]):
                 best = (tag_ok, en)
             if ok and tag_ok:
                 break
+            left = [c for c in en if JA.match(c)]
+            if shape and not ok and len(left) <= MAX_ROMAJI and all(c in 'ー' or '぀' <= c <= 'ヿ' for c in left):
+                r = romanize(en)
+                if not has_ja(r) and (near is None or (tag_ok, -len(left)) > near[0]):
+                    near = ((tag_ok, -len(left)), (tag_ok, r))
+        if best is None and near:
+            best = near[1]
+            cnt['romaji'] += 1
         if best:
             lines[key] = {'ja': s, 'en': best[1]}
             if not best[0]:

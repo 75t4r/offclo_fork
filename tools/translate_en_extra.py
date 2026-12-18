@@ -357,15 +357,31 @@ def read_file_info(p):
 
 def scenario_targets(jz, episodes=('1',), chars=None):
     """[(asset name, CharacterID)] of character story scenarios (the given episodes, and characters if given)
-    with no English version (not in the English asset list, or the English file is the same as the Japanese one)"""
+    with no English version: in neither English asset list (all-ages pcg, R18 pcr), the English file is the same as the
+    Japanese one, or it is still mostly Japanese"""
     from asset_root import PUBLIC_DIR
+    import evsc
     jp = read_file_info(os.path.join(PUBLIC_DIR, 'pcr', 'fileInfo'))
-    en = read_file_info(os.path.join(EN_ASSETS, 'pcg', 'fileInfo'))
+    en = {}
+    for k in ('pcr', 'pcg'):  # the all-ages list wins over the R18 list (as tools/build_en_assets.py)
+        for n, x in read_file_info(os.path.join(EN_ASSETS, k, 'fileInfo')).items():
+            en[n] = (x, k)
+
+    def has_english(n):
+        x, k = en.get(n, (None, None))
+        p = os.path.join(EN_ASSETS, k or '', *n.split('/'))
+        if not x or x['Hash'] == jp[n]['Hash'] or not os.path.exists(p):
+            return False
+        try:
+            msgs = evsc.messages(evsc.asset_script(open(p, 'rb').read()))
+        except Exception:
+            return False
+        return sum(1 for v in msgs.values() if has_ja(v)) * 2 < len(msgs)
     out = []
     for r in table(jz, 'Story/StoryList.csv'):
         m = re.match(r'^Story_Char_(\w+)_(\d+)$', r['StoryId'])
         n = 'adv/scenario/%s.evsc.bytes' % r['AdvResourceID']
-        if m and m.group(2) in episodes and (not chars or m.group(1) in chars) and n in jp and (n not in en or en[n]['Hash'] == jp[n]['Hash']) and os.path.exists(os.path.join(PUBLIC_DIR, 'pcr', *n.split('/'))):
+        if m and m.group(2) in episodes and (not chars or m.group(1) in chars) and n in jp and os.path.exists(os.path.join(PUBLIC_DIR, 'pcr', *n.split('/'))) and not has_english(n):
             out.append((n, 'Ch' + m.group(1)))
     return out
 
